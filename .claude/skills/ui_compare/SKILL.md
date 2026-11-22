@@ -125,8 +125,11 @@ Cài một lần (Node >= 18): `cd .claude/scripts/ui_compare && npm install && 
 | So số liệu | `node U/compare.mjs --figma D/figma-1440.json --dom D/dom-1440.json --pairs D/pairs-1440.json --out D/result-1440.json` (tuỳ chọn: `--tol`, `--color-tol`, `--opacity-tol`) |
 | Ảnh bằng chứng | `node U/pixel_diff.mjs --figma ... --dom ... --pairs ... --shot D/dom-1440.png --figma-img D/figma-img --out D/pixel-1440` (tuỳ chọn: `--threshold 0.05`, `--only id1,id2`) |
 | Phạm vi và mức độ kiểm tra | `node U/coverage.mjs --result D/result-1440.json --figma D/figma-1440.json --pixel D/pixel-1440/pixel.json --out D/coverage-1440` (ra `.json` và `.md`; tự đối chiếu số liệu giữa các file, mã thoát 3 nếu không khớp) |
+| So danh sách chữ (chế độ `--quick`) | `node U/text_diff.mjs --figma D/figma-<size>.json --dom D/dom-<size>.json --out D/text-<size>.json` (ứng viên thiếu/thừa chữ, AI đối chiếu ảnh) |
+| Báo cáo HTML | `node U/report_html.mjs --md testing/<module>/<module>-uicompare-vN.md` (ra `.html` cùng tên; `--inline` để nhúng ảnh thành một file gửi đi) |
+| Đăng nhập trang cần login | `node U/node_modules/playwright/cli.js open --save-storage=U/.auth/<tên miền>.json <URL>`: QC tự đăng nhập rồi đóng cửa sổ; sau đó đo với `--storage` file đó (không bao giờ đưa mật khẩu vào chat hay file) |
 
-Ảnh Figma lưu ở `D/figma-img/<id, dấu ':' đổi thành '-'>.png`. Chỉ xuất ảnh cho item nhỏ (nút, nhãn, ô); item quá lớn (> 400.000 pixel) script bỏ qua.
+Ảnh Figma lưu ở `D/figma-img/<id, dấu ':' và ';' đổi thành '-'>.png`. Chỉ xuất ảnh cho item nhỏ (nút, nhãn, ô); item quá lớn (> 400.000 pixel) script bỏ qua.
 
 `result-<size>.json` có 4 phần: `findings` (nghi lệch, mỗi dòng có `group`: size / position / style / text / missing / extra), `inherited` (lệch do cha hoặc do khối thiếu, không báo thành bug riêng), `uncertain` (cặp có `match` "thấp") và `ok` (cặp không có nghi lệch; `okComplete` là cặp mà mọi phép áp dụng đều đã so và khớp). Ngoài ra mỗi cặp có `checks` với đủ 11 loại phép kiểm tra (position, size, padding, radius, border, background, text_color, font_size, font_weight, opacity, text_content), mỗi loại một trạng thái: `passed`, `mismatch` (có `inherited` nếu lệch theo cha hoặc khối thiếu), `not_comparable` (thiếu dữ liệu, có lý do), `skipped` (bỏ qua theo `skip`/`checkText`), `not_applicable` (loại này không áp dụng cho node, ví dụ node không phải chữ; không tính vào mẫu số). `elements.figma` đếm mỗi node Figma một trạng thái (matched, uncertain, missing_on_web, text_via_parent, excluded, unmatched_figma) kèm danh sách `unmatchedFigma` và `excluded`; `unmatchedDomCandidates` liệt kê khối web lớn (mặc định từ 100x20) nằm trong phần tử đã ghép nhưng chưa ghép, đã loại lớp bọc trùng khung cha, tổ tiên của phần tử đã ghép và vùng `exclude`, gom theo thẻ và kích thước. Đây chỉ là **ứng viên cần xác minh** (có thể là item thừa, cũng có thể là phần AI chưa ghép), không tự thành nghi bug. `ok` không có nghĩa là đã kiểm đủ: phải đọc `checks`. `meta.summary` đếm theo loại; `meta.consistency` tự kiểm `checks` với `findings`. Vị trí theo chiều dọc được đo bằng **khoảng cách tới khối liền trên** (cùng cha, chồng nhau theo chiều ngang), không đo từ mép trên của cha, để lệch không cộng dồn qua các khối xếp chồng; chiều ngang đo khoảng cách tới cạnh trái hoặc phải của khối cha (cạnh nào sát hơn trong design). AI đọc kết quả này để viết báo cáo theo mẫu bên dưới, gom các lệch cùng nguyên nhân (ví dụ cùng một nút lệch ở 3 hàng, hoặc đệm và chiều cao cùng một nút) thành một nghi bug; **AI chịu trách nhiệm phân loại** (thiếu / thừa / có nhưng sai, kèm nhãn người xử lý; xem mục Phân loại kết quả) và gán độ chắc chắn.
 
@@ -140,14 +143,14 @@ Nguồn dữ liệu Figma có hai phần, lưu riêng để truy ngược: **hì
 
 **1) Khung và hình học (file gốc, Figma MCP chính thức; cần `create_session` trước).** `get_metadata` cho node của size; ghi XML vào `D/meta-<size>.xml` (có thể rất dài, chỉ cần khung, các khối lớn, 3 hàng đầu của danh sách lặp), rồi `figma_meta.mjs --in D/meta-<size>.xml --out D/figma-<size>.json --source original --file-key <key> --file-name <tên>`. Lưu ý khung cả frame lớn chỉ trả sparse; gọi theo khối vừa. Nếu cắt bớt XML, ghi vào báo cáo rằng design có nhiều hàng hơn phần đã lưu.
 
-**1b) Khung, hình học, style và chữ trong một lần (figma-console chạy được trên file gốc).** Nếu plugin figma-console đang mở trên **chính file gốc** (`list_files` thấy file key trùng key trong link), bỏ bước 1 và cả mục 2: gọi `get_design_context` của frame với `depth` đủ lớn (thường 8–12) và **không** truyền `compact` (bản `compact` trả màu dạng chuỗi hex, script không đọc được). Kết quả lớn được công cụ tự lưu ra file: copy file đó vào `D/figma-src/original-<size>.json` (không chép tay), rồi `node U/figma_meta.mjs --in D/figma-src/original-<size>.json --out D/figma-<size>.json --source original --file-key <key> --file-name <tên>`. JSON này đã có hình học, style và `text`, nên mọi node có style đều `styleFetched: true`; node ẩn (`visible: false`) bị bỏ. Không cần connector chính thức, không tốn lượt gọi. File chỉ có quyền xem thì làm như bước 1 và mục 2.
+**1b) Khung, hình học, style và chữ trong một lần (figma-console chạy được trên file gốc).** Nếu plugin figma-console đang mở trên **chính file gốc** (`list_files` thấy file key trùng key trong link), bỏ bước 1 và cả mục 2: gọi `get_design_context node_id="<frame>" depth=12 visible_only=true out="D/figma-src/original-<size>.json"` (thay `D` bằng đường dẫn thật). **Không** truyền `compact`: bản `compact` trả màu dạng chuỗi hex, script không đọc được. `out` để tool tự ghi JSON ra file, AI không chép tay; `visible_only` bỏ lớp ẩn (lớp đánh dấu, bản nháp) để không bị báo nhầm là thiếu trên web. Rồi `node U/figma_meta.mjs --in D/figma-src/original-<size>.json --out D/figma-<size>.json --source original --file-key <key> --file-name <tên>`. JSON này đã có hình học, style và `text`, nên mọi node có style đều `styleFetched: true`; node ẩn (`visible: false`) cũng bị script bỏ nếu còn sót. Không cần connector chính thức, không tốn lượt gọi. File chỉ có quyền xem thì làm như bước 1 và mục 2.
 
 **Lấy toàn bộ chữ của frame (để soát chữ, `checkText`).** figma-console: `find_nodes node_id="<frame>" types=["TEXT"] fields=["characters","fontSize","fontName"] max_results=500` trả mọi node chữ kèm nội dung, cỡ và font trong một lần gọi.
 
 **2) Style và chữ — cách A: connector chính thức.** `get_design_context` ở **cấp khối vừa** (một hàng, một thanh, một ô), `excludeScreenshot: true`: một lần gọi trả style của mọi con. Không gọi từng lá, không gọi cả bảng hay cả trang (sẽ trả sparse). Code trả về là Tailwind: `px-[12px]` = đệm trái/phải 12, `py-[6px]` = đệm trên/dưới 6, `rounded-[8px]` = bo góc 8, `text-[14px]` = cỡ chữ, `opacity-50` = độ mờ 0.5; quy đổi sang `style` trong `figma-<size>.json`. Sau khi điền style cho **cả khối** đã gọi, chạy `figma_meta.mjs --out D/figma-<size>.json --styled-subtree <id khối,...>` để đánh dấu `styleFetched` (chỉ cho khối thật sự đã gọi, vì từ đó thuộc tính vắng được hiểu là giá trị mặc định). **Điền `text` (nội dung thật) cho node chữ cần so (`checkText`)**; `name` không được dùng thay chữ. Giới hạn lượt gọi: tài khoản View seat gói Professional từng chạm giới hạn sau vài chục lần; mỗi màn hình dùng ít lượt nhất (1 metadata, 1 ảnh khung, vài lần theo khối), tái dùng kết quả đã có, và khi bị chặn thì dừng, báo khối nào chưa lấy (không đoán).
 
 **2) Style và chữ — cách B: figma-console (cách 2 trong `README.md`).** Plugin chạy trong Figma Desktop, không giới hạn lượt gọi, trả JSON có sẵn style và chữ (`fills`, `strokes`, `strokeWeight`, `cornerRadius`, `padding`, `opacity`, `fontSize`, `fontName`, `text`), `figma_meta.mjs` tự đổi sang `style`. Plugin chỉ bật được khi QC có quyền sửa file; không có quyền thì copy frame sang file cá nhân (id node đổi). Quy trình với bản copy:
-1. `get_design_context` của khối cha (ví dụ `Page`) với `depth` lớn. Kết quả lớn sẽ được công cụ **tự lưu ra file**: copy file đó vào `D/figma-src/copy-<tên>.json`, không chép tay.
+1. `get_design_context` của khối cha (ví dụ `Page`) với `depth` lớn, không `compact`, `visible_only=true`, `out="D/figma-src/copy-<tên>.json"`: tool tự ghi JSON ra file, không chép tay.
 2. `figma_meta.mjs --in D/figma-src/copy-<tên>.json --out D/figma-<size>.json --suggest-map D/figma-src/map-<tên>.json --from <id copy> --to <id gốc> --source copy` gợi ý ánh xạ theo cấu trúc (ghép con theo tên và kích thước, bỏ qua node dư ở một phía).
 3. Duyệt `map-<tên>.json`: mục `needsReview` và `unmatched` (`missing: "source"` = bản copy thiếu node gốc; `missing: "target"` = bản copy dư node). Lưu bản đã duyệt thành `map-<tên>-approved.json` với `source: "copy"` và `dataTypes: ["style", "text"]` cho mỗi cặp (hình học không được phép lấy từ bản copy).
 4. `figma_meta.mjs --in D/figma-src/copy-<tên>.json --out D/figma-<size>.json --merge --source copy --file-key <key bản copy> --file-name <tên> --map D/figma-src/map-<tên>-approved.json`. Script báo lỗi (không ghi file) khi ánh xạ trùng hoặc thiếu node, ghi `sourceMappingWarnings` khi kích thước bản copy lệch bản gốc (đưa vào báo cáo); node gốc không có tương ứng giữ `styleFetched: false`.
@@ -157,12 +160,12 @@ Nguồn dữ liệu Figma có hai phần, lưu riêng để truy ngược: **hì
 
 **3) Ảnh để so pixel.** Ảnh node xuất kèm bóng đổ hoặc phần con tràn ra ngoài nên có thể lớn hơn node (ví dụ node 124x34 → ảnh 128x38). Ảnh sai tỉ lệ sẽ bị `pixel_diff` đánh dấu `invalid_capture`.
 - **figma-console (ưu tiên khi plugin chạy được):** `download_assets` ghi thẳng ra file, nhiều node trong một lần gọi, node lỗi không làm hỏng cả lô:
-  `download_assets items=[{node_id:"604:29582", format:"PNG", scale:1, path:"D/figma-img/604-29582.png"}, ...]` (thay `D` bằng đường dẫn thật). Bắt buộc `scale: 1`. Thông báo của tool in kích thước node, không phải kích thước ảnh; kích thước thật do `pixel_diff` kiểm. Claude Code phải được mở ở thư mục gốc project (tool chỉ ghi được file bên trong thư mục đó). `get_screenshot` của figma-console chỉ để xem, không lưu ra file.
-- **Connector chính thức (khi không chạy được plugin):** `get_screenshot` với `maxDimension` = `original_width` (không để mặc định, sẽ bị scale), tải về `D/figma-img/<id, dấu ':' đổi thành '-'>.png`. URL ảnh có hiệu lực ngắn, coi như bí mật.
+  `download_assets items=[{node_id:"604:29582", format:"PNG", scale:1, exact_bounds:true, path:"D/figma-img/604-29582.png"}, {node_id:"I4174:36531;462:30466", format:"PNG", scale:1, exact_bounds:true, path:"D/figma-img/I4174-36531-462-30466.png"}, ...]` (thay `D` bằng đường dẫn thật). Bắt buộc `scale: 1` và `exact_bounds: true`: thiếu `exact_bounds` thì Figma cắt ảnh sát nét vẽ (chữ ra ảnh nhỏ hơn khung) và `pixel_diff` báo "không phải ảnh 1:1". Thông báo của tool in cả kích thước ảnh và kích thước node; hai số phải bằng nhau. Claude Code phải được mở ở thư mục gốc project (tool chỉ ghi được file bên trong thư mục đó). `get_screenshot` của figma-console chỉ để xem, không lưu ra file.
+- **Connector chính thức (khi không chạy được plugin):** `get_screenshot` với `maxDimension` = `original_width` (không để mặc định, sẽ bị scale), tải về `D/figma-img/<id, dấu ':' và ';' đổi thành '-'>.png`. URL ảnh có hiệu lực ngắn, coi như bí mật.
 
 **Ghi lại kết quả đã lấy** vào `figma-<size>.json`; chạy lại thì dùng lại, không gọi MCP lần nữa cho node đã có. Toạ độ Figma tính từ node cha: khi cần vị trí tuyệt đối phải cộng dồn lên frame gốc.
 
-## Dung sai mặc định (đề xuất, chưa hiệu chỉnh trên nhiều màn hình)
+## Mức lệch được bỏ qua (dung sai) mặc định (đề xuất, chưa hiệu chỉnh trên nhiều màn hình)
 
 | Đại lượng | Coi là khớp khi |
 |---|---|
@@ -186,6 +189,8 @@ Mỗi chênh lệch thuộc **một trong ba loại so với design** (trục ch
 | **Có nhưng sai so với design** | Có ở cả hai bên nhưng khác | `findings` (size, position, style, text), gom theo nguyên nhân gốc |
 
 **Thiếu và thừa phải rà, không chép nguyên danh sách của script.** Mỗi mục ghi mức xác nhận: **"đã xác nhận"** (AI đã đối chiếu ảnh hoặc DOM) hay **"ứng viên"** (script liệt kê, chưa xác nhận). Khối do dữ liệu động (số hàng, giá trị trong ô, trạng thái đăng nhập...) **không** tính là thiếu, thừa hay sai: ghi ở mục "Dữ liệu động và trạng thái" cuối báo cáo, không tính vào số đếm.
+
+**Khác biệt không nhìn thấy không phải nghi bug.** Một `finding` thuộc loại này khi đủ cả ba điều kiện: (1) AI đã đối chiếu ảnh chụp hai bên và không thấy khác; (2) nguyên nhân **đã xác minh** là khác cách dựng lớp, ví dụ: đệm hoặc nền đặt ở lớp cha thay vì lớp con, nền trắng so với trong suốt trên trang trắng, bo góc trên khung không có nền và viền, viền trong suốt, lớp bọc trong suốt lệch vài px trong khi phần tử nhìn thấy bên trong đúng vị trí; (3) không có trạng thái nào của chính màn hình này làm nó hiện ra (gõ chữ dài, hover, focus...). Những mục này ghi ở mục riêng "Khác biệt không nhìn thấy" (`KB-xx`), **không tính vào số nghi bug** và không gửi dev sửa. Thiếu một điều kiện (nguyên nhân mới là giả thuyết, hoặc sẽ hiện ra khi người dùng thao tác) thì vẫn là mục `SA-xx`.
 
 **Nhãn Người xử lý:**
 
@@ -212,9 +217,44 @@ Mức độ nghiêm trọng (severity/priority) **không quyết ở đây**. Kh
 
 ## Mẫu báo cáo cho QC
 
-Viết cho QC đọc: **dễ hiểu, không viết tắt kỹ thuật** (không `px12`, `py6`, "toạ độ trang", "bbox", "dung sai" trong phần nghi bug). Số đo luôn có đơn vị px và nói rõ đo từ đâu tới đâu, cạnh trái hay phải.
+Viết cho QC đọc: **dễ hiểu, không viết tắt kỹ thuật** (không `px12`, `py6`). Số đo luôn có đơn vị px và nói rõ đo từ đâu tới đâu, cạnh trái hay phải.
 
-Mỗi mục đánh số theo loại: `TH-01` (thiếu), `TR-01` (thừa), `SA-01` (có nhưng sai):
+**Từ không dùng trong báo cáo** (cả file, kể cả bảng đầu file và mục phạm vi), thay bằng lời thường:
+
+| Không viết | Viết thay |
+|---|---|
+| dung sai | mức lệch được bỏ qua |
+| diff, ảnh diff | ảnh chỗ khác nhau (tô đỏ) |
+| pixelmatch, ngưỡng 0.05 | (bỏ, không nhắc) |
+| kênh RGB | (bỏ; viết "màu gần như giống hệt") |
+| khử răng cưa, anti-alias | mép chữ/mép hình bị nhoè nhẹ khi vẽ |
+| căn, offset 0,1 | dịch ảnh 1px xuống dưới thì khớp |
+| node, instance, frame | phần tử, khung (trong design) |
+| DOM, thẻ bọc, wrapper | phần tử trên web, khung bọc ngoài |
+| ghép cặp, cặp ghép | ghép phần tử design với phần tử web |
+| bbox, toạ độ trang | khung, vị trí |
+| viewport | cửa sổ trình duyệt |
+| placeholder | chữ gợi ý trong ô nhập |
+
+**Chỗ cần sửa viết gọn kiểu dev đọc là hiểu: tên thẻ đơn giản + thuộc tính + giá trị**, cả chế độ kỹ và chế độ nhanh. Không viết bộ chọn dài hay chi tiết kỹ thuật thừa:
+
+| Viết thế này | Không viết thế này |
+|---|---|
+| `a` có `font-weight: 700` (design 400) | Đã xác minh: `a` có `font-weight: 700`; design dùng `Noto Sans JP Regular` |
+| `main` có `gap: 32px`, `footer` có `padding-top: 32px` | (kèm phép cộng, lập luận dài trong cùng ô) |
+| `placeholder` của `input` ô パスワード | Thuộc tính `placeholder` của `input[type=password]` |
+| icon mắt (`svg`) trong ô パスワード | `span[aria-label=表示] svg` |
+
+Quy tắc: chỉ tên thẻ trần (`a`, `input`, `main`, `footer`, `svg`), không ngoặc vuông, không chuỗi bộ chọn lồng nhau; cần chỉ rõ phần tử nào thì thêm tên trên màn hình ("ô パスワード"). Không nhắc "DevTools".
+
+**Mỗi ô, mỗi dòng một ý, tối đa khoảng 20 chữ.** Nói điều QC nhìn thấy trước, số đo sau, và chỉ giữ một cặp số (design so với thực tế). Không nhồi phép tính, lập luận và nghi vấn vào cùng một ô: phép tính và lập luận không nhồi vào ô; nghi vấn viết thành một câu hỏi cho người xử lý. Ví dụ:
+
+- Khó đọc: "Khung 358×21px, cách dòng 新規登録 32px; bên trong không có chữ hay link (khung trống). Từ mép dưới dòng 新規登録 tới mép trên logo chân trang là 76px"
+- Viết lại: **Design:** "Có một khung trống cao 21px giữa dòng 新規登録 và logo chân trang." **Thực tế:** "Không có khung này, nên logo gần dòng 新規登録 hơn 12px (64px, design 76px)." **Câu hỏi cho designer:** "Khung trống này để làm gì? Nếu là chỗ cho link điều khoản thì web đang thiếu."
+
+**Ảnh "chỗ khác nhau"** (`pixel-<size>/diff/`) là ảnh web có **khung đỏ** quanh từng vùng khác design. **Ảnh bằng chứng phải là ảnh của chính phần tử trong mục đó**, không phải ảnh cả khối chứa nó: người đọc nhìn ảnh phải thấy ngay điều mục đó nói, không phải tự tìm trong nhiều khung đỏ. Mục nói về link こちら thì ảnh chỉ có link こちら (design cạnh web). Một mục gồm nhiều phần tử cùng lỗi (ví dụ hai link cùng bị đậm) thì dẫn ảnh của một phần tử tiêu biểu. Chưa có ảnh riêng của phần tử thì xuất thêm rồi chạy `pixel_diff.mjs --only <id>`; không xuất được thì để trống cột ảnh, **không** dẫn ảnh cả khối thay thế. Ảnh có khung đỏ không liên quan tới mục (khung quanh phần tử khác) cũng không dẫn.
+
+Mỗi mục đánh số theo loại: `TH-01` (thiếu), `TR-01` (thừa), `SA-01` (có nhưng sai), `KB-01` (khác biệt không nhìn thấy):
 
 ```
 ### SA-02: [tên ngắn, nêu item và hướng lệch]
@@ -222,8 +262,8 @@ Mỗi mục đánh số theo loại: `TH-01` (thiếu), `TR-01` (thừa), `SA-01
 - **Design:** [giá trị trong Figma]
 - **Thực tế:** [giá trị trên web]
 - **Chênh lệch:** [lệch bao nhiêu, theo hướng nào]
-- **Nguyên nhân:** [đã xác minh: đọc được trong CSS hoặc số đo (margin, padding, gap...)] hoặc [giả thuyết, ghi rõ là giả thuyết]
-- **Cách kiểm tra:** [chọn phần tử nào trong DevTools, xem thuộc tính nào]
+- **Nguyên nhân:** [gọn: thẻ + thuộc tính + giá trị, ví dụ "`a` có `font-weight: 700` (design 400)"; chưa xác minh thì ghi "giả thuyết"]
+- **Cách kiểm tra:** [QC nhìn ở đâu trên màn hình, thao tác gì để thấy; ví dụ "gõ mật khẩu dài, xem chữ dừng cách icon mắt bao nhiêu" hoặc "so hai ảnh bên dưới"]
 - **Người xử lý:** dev / designer / BA / QC
 - **Độ chắc chắn:** cao / trung bình / thấp / cần xác nhận — [lý do ngắn]
 - **Ảnh:** [đường dẫn ảnh bằng chứng, nếu có]
@@ -231,10 +271,18 @@ Mỗi mục đánh số theo loại: `TH-01` (thiếu), `TR-01` (thừa), `SA-01
 
 Mục thiếu/thừa dùng các trường: **Item**, **Ở design** hoặc **Ở web** (vị trí, nội dung), **Mức xác nhận** (đã xác nhận / ứng viên), **Cách kiểm tra**, **Người xử lý**, **Độ chắc chắn**.
 
+Mục `KB-xx` viết gọn, mỗi mục một hàng của một bảng, không dùng mẫu dài ở trên:
+
+```
+| Mã | Item | Design | Thực tế | Vì sao không nhìn thấy | Lưu ý |
+|---|---|---|---|---|---|
+| KB-01 | 2 ô nhập, 2 nút mạng xã hội | không có nền | nền trắng | trang nền trắng | sẽ khác nếu sau này đặt trên nền màu |
+```
+
 Cấu trúc file `testing/[module]/[module]-uicompare-vN.md` (kết quả lên trước, phạm vi kiểm thử xuống sau):
 
-1. Đầu file: màn hình, link Figma, URL, kích thước đã so, ngày, dung sai đã dùng, công cụ, nguồn style/chữ (file gốc hay bản copy).
-2. **Tóm tắt: số mục theo loại** (thiếu, thừa, có nhưng sai; theo người xử lý).
+1. Đầu file: màn hình, link Figma, URL, kích thước đã so, ngày, **mức lệch được bỏ qua** (không viết "dung sai", "kênh RGB", "pixelmatch"; viết đúng mẫu: "Lệch tới 1px về vị trí, kích thước thì coi là khớp; màu gần như giống hệt thì coi là khớp", đổi số nếu QC truyền `--tol`), công cụ, nguồn style/chữ (file gốc hay bản copy).
+2. **Tóm tắt:** câu đầu tiên nêu **số nghi bug** (= TH + TR + SA) và mục đáng xem nhất; rồi bảng số mục theo loại (thiếu, thừa, có nhưng sai; theo người xử lý). Số mục `KB` ghi ở một dòng riêng dưới bảng ("Khác biệt không nhìn thấy: N mục, không tính là nghi bug"), không cộng vào tổng.
 3. **Thiếu so với design** (`TH-xx`).
 4. **Thừa so với design** (`TR-xx`).
 5. **Có nhưng sai so với design** (`SA-xx`), theo thứ tự khung → khối → bên trong khối → chi tiết, chia thành:
@@ -242,10 +290,11 @@ Cấu trúc file `testing/[module]/[module]-uicompare-vN.md` (kết quả lên t
    - 5.2 Vị trí và kích thước item
    - 5.3 Style (màu, viền, bo góc, đệm, chữ)
    - 5.4 Nội dung chữ
-6. **Chưa kiểm / chưa chắc ghép** (cặp ghép độ tin cậy thấp, size chưa có frame Figma, trạng thái chưa so, ứng viên chưa xác nhận, node Figma chưa ghép).
-7. **Dữ liệu động và trạng thái** (không tính vào số đếm): số hàng, giá trị trong ô, trạng thái đăng nhập...
-8. **Phạm vi và mức độ kiểm tra:** chép nguyên `coverage-<size>.md`.
-9. **Đã so và khớp** (liệt kê ngắn; chỉ ghi những thuộc tính thật sự đã so).
+6. **Khác biệt không nhìn thấy** (`KB-xx`, một bảng; không tính vào số nghi bug). Không có thì bỏ mục này.
+7. **Chưa kiểm / chưa chắc ghép** (cặp ghép độ tin cậy thấp, size chưa có frame Figma, trạng thái chưa so, ứng viên chưa xác nhận, node Figma chưa ghép).
+8. **Dữ liệu động và trạng thái** (không tính vào số đếm): số hàng, giá trị trong ô, trạng thái đăng nhập...
+9. **Phạm vi và mức độ kiểm tra:** chép nguyên **các bảng và các mục "Nguồn dữ liệu design", "Giới hạn", "Đối chiếu số liệu"** của `coverage-<size>.md`, không sửa số. Riêng phần "So pixel": chỉ chép bảng tổng; **không chép** danh sách từng cặp ("chưa căn ... pixel lệch") và từng dòng "Ảnh không hợp lệ". Thay bằng tối đa ba dòng bằng lời cho QC: bao nhiêu cặp không so ảnh được và vì sao (gom theo nguyên nhân), cặp nào có ảnh lệch đáng xem (gọi bằng tên phần tử trên màn hình, không gọi "field", "button"), và dẫn tới `uicompare/vN/coverage-<size>.md` cho ai cần chi tiết.
+10. **Đã so và khớp** (liệt kê ngắn; chỉ ghi những thuộc tính thật sự đã so).
 
 ## Kiểm thử bộ so sánh
 

@@ -62,7 +62,7 @@ export async function launchBrowser() {
       }
     }
   }
-  throw new Error('Không mở được Chromium. Chạy: npx playwright install chromium\n' + first.message);
+  throw new Error('Không mở được Chromium. Chạy: cd .claude/scripts/ui_compare && node node_modules/playwright/cli.js install chromium\n' + first.message);
 }
 
 // ---- Màu -----------------------------------------------------------------

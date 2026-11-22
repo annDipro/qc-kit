@@ -300,7 +300,7 @@ Không có căn cứ → **không liệt kê** (không đoán mò). Module khôn
 |-------|---------|
 | Screenshot / image | Đọc trực tiếp — cross-check ngay với spec |
 | PDF export | Đọc từng trang — cross-check theo từng screen |
-| Figma link | Dùng Figma MCP tools — theo quy trình 2 phase bên dưới |
+| Figma link | Dùng Figma MCP — theo quy trình 2 phase bên dưới. Ưu tiên figma-console (plugin trong Figma Desktop, không giới hạn lượt gọi; `list_files` thấy file key trùng key trong link là dùng được). Không có thì dùng Figma MCP chính thức (`create_session` trước, tên tool tương ứng ghi trong ngoặc) |
 
 ### Figma — Quy trình 2 Phase
 
@@ -308,11 +308,11 @@ Không có căn cứ → **không liệt kê** (không đoán mò). Module khôn
 
 #### Phase 1 — Scope Mapping (có checkpoint)
 
-1. Gọi `get_pages` → list tất cả pages trong file
+1. Gọi `list_pages` → list tất cả pages trong file (chính thức: dùng `get_metadata`)
 2. Hỏi user:
    > Figma file có [N] pages: [danh sách tên]. Pages nào liên quan đến feature đang phân tích? *(Bỏ qua Archive, Draft, hoặc pages không liên quan)*
 3. Chờ user confirm pages
-4. Với các pages được confirm: gọi `scan_nodes_by_types` với type `FRAME` → list top-level frames
+4. Với các pages được confirm: gọi `get_design_context node_id="<id page từ list_pages>" depth=1 compact=true` → các lớp cấp cao nhất của page; frame nằm trong SECTION thì gọi tiếp như vậy với id của section. Không dùng `find_nodes types=["FRAME"]` cho việc này: nó trả cả frame lồng bên trong (hàng nghìn) và cắt ở `max_results` (chính thức: `get_metadata` của page)
 5. Hỏi user:
    > Tôi thấy [N] frames: [danh sách tên]. Frames nào là screens của feature này?
 6. Chờ user confirm frames → đây là **scope chính thức** cho Phase 2
@@ -321,11 +321,11 @@ Không có căn cứ → **không liệt kê** (không đoán mò). Module khôn
 
 Với mỗi frame được confirm:
 
-1. Gọi `get_node` để đọc nội dung frame
-2. Tìm `COMPONENT_SET` nodes — đây là nơi Figma lưu state variants:
+1. Gọi `get_design_context node_id="<frame>" compact=true depth=4` để đọc nội dung frame. Kết quả có sẵn `annotations` (ghi chú của designer) và `variant` (trạng thái của từng instance). Toàn bộ chữ: `find_nodes node_id="<frame>" types=["TEXT"] fields=["characters"] max_results=500` (chính thức: `get_design_context`)
+2. Gọi `get_component_states node_id="<frame>"`: liệt kê mọi component dùng trong frame, **tất cả state** component set định nghĩa (`states`) và state đang hiển thị (`used`). State có trong `states` mà spec không nhắc tới là ứng viên luồng thiếu. Nếu một component có `statesError` hoặc không có `states`, tìm thủ công theo tên (chính thức: không có tool tương ứng, tìm theo tên):
    - Tìm nodes có tên chứa keyword: `State=`, `Status=`, `Type=`, `Variant=`, `Mode=`
    - Ví dụ phổ biến: `State=Error`, `State=Loading`, `State=Disabled`, `Status=Active`
-3. Gọi `get_annotations` để đọc annotations và developer notes
+3. Đọc `annotations` trong kết quả bước 1 (ghi chú và developer notes; trống nếu designer không để ghi chú)
 4. Cross-check theo bảng bên dưới
 
 ### Cross-check — ưu tiên tìm luồng và state thiếu

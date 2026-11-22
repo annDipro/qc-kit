@@ -1,0 +1,5 @@
+# Kết quả chạy trên máy từng người (test case, báo cáo, ảnh chụp có thể chứa dữ liệu thật)
+testing/
+
+# Ảnh chụp trang của Playwright MCP (có thể chứa dữ liệu thật)
+.playwright-mcp/

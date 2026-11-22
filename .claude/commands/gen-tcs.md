@@ -290,4 +290,6 @@ Bảng TC format: `ID | Function Name | Category | Traceability ID | Test Scenar
 
 > Khi export ra `.xlsx` qua `/export-xlsx`: Sheet name = tên Screen (heading `##` trong `test-cases.md`).
 >
+> Spec có link Figma và figma-console đã kết nối: sau khi lưu file TC, gọi `diff_design node_id="<frame>" baseline="testing/[module]/design/<id frame, ':' và ';' đổi thành '-'>.json.gz"` cho từng frame đã dùng. Lần đầu tool chỉ lưu design hiện tại làm bản gốc, để `/update-tcs` sau này biết design đổi gì.
+>
 > Khi requirements thay đổi sau khi đã có file TC: chạy `/update-tcs` (tạo version mới, giữ TC không đổi). Chỉ dùng `/gen-tcs` sinh lại một Screen khi **spec không đổi** mà muốn viết lại TC (Function Name lấy từ bảng hiện có).
