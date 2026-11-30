@@ -289,7 +289,9 @@ Không viết trong báo cáo chính: mẫu dài nhiều dòng cho từng mục,
 
 ## Kiểm thử bộ so sánh
 
-`node U/tests/run_injection_tests.mjs --url <URL> --figma D/figma-<size>.json --pairs D/pairs-<size>.json --pairs-dom D/dom-<size>.json --out <thư mục>` tiêm 6 sai lệch giả lập (menu rộng thêm 10px, nút lệch phải 3px, nút thấp 2px, chữ đổi màu, bo góc thêm 4px, ẩn một thành phần) vào trình duyệt khi đo (không đụng vào site thật), chạy lại `compare` và kiểm: phát hiện đủ không, có báo nhầm phần tử không đổi không, có gom đúng nguyên nhân gốc không. Chạy khi sửa script so sánh. Lần chạy trên Scout: 6/6 phát hiện, 0 báo nhầm; gom nguyên nhân gốc chưa đủ ở các khối chia đều chiều rộng của khối cha (xem `summary.md`). `dom_extract.mjs --eval <file.js>` chạy JS trong trang trước khi đo (dùng cho kiểm thử), mỗi phần tử web có `uid` ổn định khi một phần tử bị ẩn.
+Kiểm thử script (dữ liệu giả, không cần mạng hay Figma; chạy sau mỗi lần sửa script): `for t in U/tests/*_test.mjs; do node "$t"; done`. Mỗi lỗi báo nhầm đã gặp trên màn thật có một ca riêng (khung điện thoại và thanh trạng thái, khung bọc cả màn, logo nằm thẳng dưới khung gốc, chữ căn giữa hẹp hơn design, ghép trạng thái `--root-dom`/`--hidden`, `--baseline`, `--clean`).
+
+Đo độ chính xác trên trang thật (**chỉ viết cho màn danh sách 1440px**: 6 lỗi giả tìm phần tử theo chữ và khung của màn đó, màn khác dừng ngay ở lỗi đầu): `node U/tests/run_injection_tests.mjs --url <URL> --figma D/figma-<size>.json --pairs D/pairs-<size>.json --pairs-dom D/dom-<size>.json --out <thư mục>` tiêm 6 sai lệch giả lập (menu rộng thêm 10px, nút lệch phải 3px, nút thấp 2px, chữ đổi màu, bo góc thêm 4px, ẩn một thành phần) vào trình duyệt khi đo (không đụng vào site thật), chạy lại `compare` và kiểm: phát hiện đủ không, có báo nhầm phần tử không đổi không, có gom đúng nguyên nhân gốc không. Chạy khi sửa script so sánh. Lần chạy trên Scout: 6/6 phát hiện, 0 báo nhầm; gom nguyên nhân gốc chưa đủ ở các khối chia đều chiều rộng của khối cha (xem `summary.md`). `dom_extract.mjs --eval <file.js>` chạy JS trong trang trước khi đo (dùng cho kiểm thử), mỗi phần tử web có `uid` ổn định khi một phần tử bị ẩn.
 
 ## Không làm
 
