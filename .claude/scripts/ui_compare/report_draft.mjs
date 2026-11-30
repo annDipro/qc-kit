@@ -141,7 +141,7 @@ L.push('## Kết luận', '', '<!-- AI: 1 đến 2 câu: số nghi bug và mục
 L.push('## Nghi bug', '', '| Mã | Ở đâu | Design | Thực tế | Sửa ở đâu | Người xử lý | Ảnh |', '|---|---|---|---|---|---|---|',
   ...(rows.length ? rows.map(row) : ['| — | Script không ghi nhận lệch | | | | | |']), '',
   '<!-- AI: câu hỏi cho người xử lý viết dưới bảng, mỗi câu một dòng: "SA-02, hỏi designer: ..." -->', '');
-L.push('## Trạng thái khi thao tác', '', '<!-- AI: bảng | Phần tử | Trạng thái | Design | Web (cách tạo) | Kết quả |; nghi bug của trạng thái thêm vào bảng Nghi bug, cột "Ở đâu" ghi cả thao tác. Chạy --no-states thì xoá mục này -->', '');
+L.push('## Trạng thái khi thao tác', '', '<!-- AI: bảng | Phần tử | Trạng thái | Design | Web (cách tạo) | Kết quả |; nghi bug của trạng thái thêm vào bảng Nghi bug, cột "Ở đâu" ghi cả thao tác. -->', '');
 L.push('## Chưa kiểm', '');
 const um = R.elements.unmatchedFigma || [];
 if (R.uncertain.length) L.push(`- Ghép chưa chắc (không báo bug): ${[...new Set(R.uncertain.map(f => fname(f.figma)))].join(', ')}.`);
