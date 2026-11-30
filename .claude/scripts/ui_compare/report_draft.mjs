@@ -5,6 +5,8 @@
 //   node report_draft.mjs --result D/result-390.json --figma D/figma-390.json --dom D/dom-390.json
 //        --pixel D/pixel-390/pixel.json --coverage D/coverage-390.md --figma-link <link>
 //        --out testing/<m>/<m>-uicompare-vN.md [--steps D/steps-390.json]
+//   node report_draft.mjs --clean testing/<m>/<m>-uicompare-vN.md
+//        (sau khi AI điền xong: xoá mọi chú thích `<!-- -->`, báo ô `?` còn sót; thay cho sed, từng xoá nhầm cả báo cáo)
 //
 // Ra hai file:
 //   <out>            báo cáo chính (QC đọc, gửi dev): bảng đầu, kết luận, BẢNG NGHI BUG (một dòng một mục, đã gom các
@@ -18,6 +20,16 @@ import path from 'path';
 import { parseArgs, need, readJson, parseColor } from './lib.mjs';
 
 const a = parseArgs(process.argv);
+if (a.clean) {
+  const md = fs.readFileSync(a.clean, 'utf8');
+  const out = md.replace(/<!--[\s\S]*?-->/g, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n');
+  // chú thích chưa đóng (`<!--` không có `-->`) sẽ nuốt cả phần sau: không ghi
+  if (out.includes('<!--') || !out.includes('## Nghi bug')) { console.error('report_draft --clean: còn chú thích chưa đóng hoặc mất mục "Nghi bug", không ghi'); process.exit(1); }
+  fs.writeFileSync(a.clean, out);
+  const left = out.split('\n').filter(l => /\|\s*\?\s*\|/.test(l));
+  console.log(`report_draft --clean: đã xoá ${(md.match(/<!--/g) || []).length} chú thích -> ${a.clean}` + (left.length ? `\n  CÒN ${left.length} ô "?" chưa điền:\n  ${left.join('\n  ')}` : ''));
+  process.exit(left.length ? 4 : 0);
+}
 need(a, ['result', 'figma', 'dom', 'out']);
 const R = readJson(a.result), F = readJson(a.figma), Dm = readJson(a.dom);
 const PX = a.pixel && fs.existsSync(a.pixel) ? readJson(a.pixel) : null;
@@ -61,12 +73,25 @@ const fix = f => {
 // ---- khác biệt có thể không nhìn thấy (đủ điều kiện "cách dựng lớp" trong skill; AI xem ảnh rồi xác nhận)
 const sizeBad = new Set(R.findings.filter(f => f.group === 'size').map(f => `${f.figma}|${f.prop}`));
 const alpha = c => parseColor(c)?.[3] ?? 1;
+const transparent = n => { const s = n.style || {}; return n.styleFetched === true && (!s.bg || alpha(s.bg) < 0.02) && !s.borderWidth && !s.bgGradient && !s.shadow; };
+const pairedIds = new Set((R.pairs || []).map(p => p.figma).filter(Boolean));
+const pairedBelow = id => [...pairedIds].some(pid => { for (let c = fig.get(pid); c; c = fig.get(c.parent)) if (c.parent === id) return true; return false; });
+const fontOrTextBad = new Set(R.findings.filter(f => f.prop === 'cỡ chữ' || f.group === 'text').map(f => f.figma));
 const kbWhy = f => {
   const s = fig.get(f.figma)?.style || {};
   if (f.prop === 'màu nền' && alpha(f.expected) < 0.02 && /^#f{6}/i.test(String(f.actual))) return 'nền trắng trên trang trắng';
   if (/^đệm (trên|dưới)/.test(f.prop) && !sizeBad.has(`${f.figma}|cao`)) return 'chiều cao khớp, nội dung cùng chỗ';
   if (/^đệm (trái|phải)/.test(f.prop) && !sizeBad.has(`${f.figma}|rộng`)) return 'chiều rộng khớp, nội dung cùng chỗ';
   if (f.prop === 'bo góc' && (!s.bg || alpha(s.bg) < 0.02) && !s.borderWidth && !s.bgGradient) return 'khung không có nền, không viền';
+  const n = fig.get(f.figma);
+  // chỉ khung bọc cấp đầu (design vẽ khung điện thoại, web bọc cả trang): compare đo con của nó theo khung gốc.
+  // Khung bọc sâu hơn (ví dụ logo) lệch thì con dịch theo, nhìn thấy được: giữ trong bảng nghi bug.
+  if (n && n.type !== 'text' && n.parent === F.frame.id && (f.group === 'size' || f.group === 'position') && transparent(n) && pairedBelow(n.id))
+    return 'khung bọc cả màn trong suốt (không nền, không viền), phần tử bên trong đã so riêng';
+  if (n?.type === 'text' && !fontOrTextBad.has(f.figma)) {
+    if (f.prop === 'rộng') return 'khung chữ rộng hẹp khác nhau, chữ và cỡ chữ khớp (xem chữ có lệch chỗ không)';
+    if (f.prop === 'cao' && Math.abs(f.delta) <= 2) return 'khung chữ cao lệch ≤ 2px (chiều cao dòng)';
+  }
   return '';
 };
 

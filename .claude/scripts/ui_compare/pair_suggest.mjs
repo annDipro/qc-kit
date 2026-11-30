@@ -136,7 +136,9 @@ for (let k = 0; k < byDepth.length;) {
       // chữ/nhãn khác hẳn (web có chữ nhưng không chứa chữ design): trừ điểm, để ô cùng chỗ nhưng khác nhãn không thắng
       // ô đúng nhãn đã xô lệch. Chỉ là trừ điểm: không có ứng viên nào khác thì vẫn ghép (dữ liệu mock khác dữ liệu thật)
       const key = ft || label, clash = key.length >= 2 && dt && !sameText && !dt.includes(key);
-      cand.push({ f, d, o, sameText, score: o + (sameText ? 0.5 : 0) - (clash ? 0.6 : 0) + tie });
+      // node chữ: phần tử có chính chữ đó thắng khối bọc chỉ chứa chữ đó trong con cháu (khối logo + tiêu đề)
+      const ownText = ft && own === ft ? 0.2 : 0;
+      cand.push({ f, d, o, sameText, score: o + (sameText ? 0.5 : 0) + ownText - (clash ? 0.6 : 0) + tie });
     }
   }
   cand.sort((x, y) => y.score - x.score);

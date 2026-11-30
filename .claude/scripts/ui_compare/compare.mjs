@@ -91,6 +91,33 @@ function subtreeTexts(id) {
 const { exFigma, exDom, excludes, errors: exErrors } = expandExcludes(excludeSpec, F, D, figKids, domKids);
 if (exErrors.length) { console.error('compare: LỖI exclude, không ghi file:\n - ' + exErrors.join('\n - ')); process.exit(1); }
 
+// Thanh trạng thái điện thoại (đã exclude) nằm sát mép trên khung design: mốc cạnh trên của trang là mép dưới của nó,
+// vì web không có thanh này.
+let TOP_INSET = 0;
+for (const n of figma.nodes) {
+  if (n.parent !== figma.frame.id || !exFigma.has(n.id)) continue;
+  const b = figBox(n.id);
+  if (b.y <= 1 && b.w >= figma.frame.width - 1) TOP_INSET = Math.max(TOP_INSET, b.y + b.h);
+}
+// Khung bọc trong suốt (đã lấy style, không nền, không viền): không nhìn thấy, chỉ là cách dựng lớp.
+const transparentFig = id => {
+  const n = F.get(id), s = n?.style || {};
+  return n?.styleFetched === true && !s.bgGradient && !s.borderWidth && !s.shadow && (!s.bg || (parseColor(s.bg)?.[3] ?? 1) <= OTOL);
+};
+// Mốc cạnh trên cho phần tử đầu tiên trong khối: khối cha. Hai ngoại lệ (design vẽ khung điện thoại, web bọc cả trang):
+// khung gốc tính từ dưới thanh trạng thái; khung bọc trong suốt ngay dưới khung gốc mà lệch mép trên thì con đo theo
+// khung gốc. shortcut: chỉ xét khung bọc cấp đầu; khung bọc sâu hơn lệch thì vẫn báo ở con, AI xem ảnh.
+const rootRef = pp => ({ f: TOP_INSET, d: pp ? pairBox(pp).y : 0 });
+function topRef(p) {
+  if (p.figma === figma.frame.id) return { f: 0, d: 0 };
+  const pp = parentPair(p.figma);
+  if (!pp || pp.figma === figma.frame.id) return rootRef(pp);
+  const r = { f: figBox(pp.figma).y, d: pairBox(pp).y };
+  const gp = parentPair(pp.figma);
+  if (!transparentFig(pp.figma) || (gp && gp.figma !== figma.frame.id)) return r;
+  const g = rootRef(gp);
+  return Math.abs((r.d - g.d) - (r.f - g.f)) > TOL ? g : r;
+}
 const label = n => (n.text ? `"${n.text}"` : n.name || n.tag || '');
 const FIG_SHAPE = new Set(['vector', 'boolean_operation', 'star', 'polygon', 'ellipse', 'line', 'group']);
 const normRadius = (r, w, h) => (r >= Math.min(w, h) / 2 - 0.5 && r > 0 ? 'tròn' : r);
@@ -195,6 +222,7 @@ for (const p of pairs) {
     const pd = pp ? pairBox(pp) : { x: 0, y: 0, w: dom.page.width, h: dom.page.docHeight };
     const fg = { l: fb.x - pf.x, t: fb.y - pf.y, r: pf.x + pf.w - (fb.x + fb.w), b: pf.y + pf.h - (fb.y + fb.h) };
     const dg = { l: db.x - pd.x, t: db.y - pd.y, r: pd.x + pd.w - (db.x + db.w), b: pd.y + pd.h - (db.y + db.h) };
+    { const tr = topRef(p); fg.t = fb.y - tr.f; dg.t = db.y - tr.d; }
 
     // Khối liền trên (cùng cha đã ghép, chồng nhau theo chiều ngang): đo KHOẢNG CÁCH tới nó thay vì
     // đo từ mép trên của cha, để lệch không bị cộng dồn qua các khối xếp dọc.
