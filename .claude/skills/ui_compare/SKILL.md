@@ -280,7 +280,7 @@ Mỗi mục đánh số theo loại: `TH-01` (thiếu), `TR-01` (thừa), `SA-01
    - **Ảnh:** ảnh của chính phần tử bị lệch (quy tắc ảnh ở trên); không có thì để trống.
    - Câu hỏi cho người xử lý viết dưới bảng, mỗi câu một dòng: `SA-02, hỏi BA: ...`.
    - Mục 1 đến 2px, màu gần giống: vẫn ghi một dòng nếu nhìn thấy hoặc chưa xác minh được là không nhìn thấy.
-4. **Trạng thái khi thao tác:** bảng `| Phần tử | Trạng thái | Design | Web (cách tạo) | Kết quả |`, mỗi phần tử tương tác × trạng thái một hàng; "Kết quả" là: khớp / lệch → `SA-xx` / design không có / web không tạo được / chưa so (lý do). Chỉ báo lệch **mới** của trạng thái. Chạy `--no-states` thì bỏ mục này.
+4. **Trạng thái khi thao tác:** bảng `| Phần tử | Trạng thái | Design | Web (cách tạo) | Kết quả |`, mỗi phần tử tương tác × trạng thái một hàng; "Kết quả" là: khớp / lệch → `SA-xx` / design không có / web không tạo được / chưa so (lý do). Chỉ báo lệch **mới** của trạng thái. Menu, dropdown, modal ngoài phạm vi: ghi "chưa so".
 5. **Chưa kiểm** (tối đa 5 dòng): cặp ghép chưa chắc, phần tử design chưa ghép (một câu kết luận), ứng viên thừa chưa xác nhận, trạng thái chưa so, kích thước chưa có khung design, dữ liệu động đã loại.
 
 Không viết trong báo cáo chính: mẫu dài nhiều dòng cho từng mục, mục "Độ chắc chắn", bảng phạm vi, danh sách đã khớp, khác biệt không nhìn thấy. Các bước tái hiện đầy đủ do `/gen-bug-report` viết sau khi QC xác nhận.
