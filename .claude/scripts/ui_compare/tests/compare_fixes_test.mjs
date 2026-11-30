@@ -69,6 +69,9 @@ console.log('compare_fixes: ALL OK');
     { id: 'title', name: 'Title', type: 'text', parent: 'content', x: 16, y: 56, w: 358, h: 62, text: 'ログイン', styleFetched: true, style: { color: '#000000', fontSize: 14, fontWeight: 400 } },
     { id: 'foot', name: 'Logo 2', type: 'frame', parent: 'content', x: 150, y: 700, w: 89, h: 24, styleFetched: true, style: {} },
     { id: 'ficon', name: 'icon', type: 'frame', parent: 'foot', x: 0, y: 0, w: 24, h: 24, styleFetched: true, style: { bg: '#ff0000' } },
+    // logo nhỏ nằm thẳng dưới khung gốc (login 4209:55448): không phải khung bọc cả màn
+    { id: 'brand', name: 'Brand', type: 'frame', parent: 'root', x: 150, y: 811, w: 89, h: 24, styleFetched: true, style: {} },
+    { id: 'bicon', name: 'bicon', type: 'frame', parent: 'brand', x: 0, y: 0, w: 24, h: 24, styleFetched: true, style: { bg: '#ff0000' } },
   ] });
   const S2 = (o = {}) => S({ gap: [0, 0], margin: [0, 0, 0, 0], ...o });   // dom_extract luôn ghi gap, margin
   const d2 = W('d2.json', { page: { width: 390, height: 844, docHeight: 844 }, nodes: [
@@ -78,10 +81,13 @@ console.log('compare_fixes: ALL OK');
     { i: 3, parent: 1, tag: 'h1', text: 'ログイン', x: 75, y: 79, w: 240, h: 60, style: S2() },
     { i: 4, parent: 1, tag: 'div', text: '', x: 120, y: 780, w: 150, h: 24, style: S2() },
     { i: 5, parent: 4, tag: 'img', text: '', x: 120, y: 780, w: 24, h: 24, style: S2({ bg: 'rgb(255, 0, 0)' }) },
+    { i: 6, parent: 0, tag: 'div', text: '', x: 120, y: 790, w: 150, h: 24, style: S2() },
+    { i: 7, parent: 6, tag: 'img', text: '', x: 120, y: 790, w: 24, h: 24, style: S2({ bg: 'rgb(255, 0, 0)' }) },
   ] });
   const p2 = W('p2.json', { pairs: [
     { figma: 'root', dom: 0, match: 'cao' }, { figma: 'content', dom: 1, match: 'cao' }, { figma: 'logo', dom: 2, match: 'cao' },
     { figma: 'title', dom: 3, match: 'cao', checkText: true }, { figma: 'foot', dom: 4, match: 'cao' }, { figma: 'ficon', dom: 5, match: 'cao' },
+    { figma: 'brand', dom: 6, match: 'cao' }, { figma: 'bicon', dom: 7, match: 'cao' },
   ], exclude: [{ figma: 'sb', reason: 'Thanh trạng thái điện thoại' }] });
   const o2 = path.join(dir, 'r2.json');
   execFileSync('node', [new URL('../compare.mjs', import.meta.url).pathname, '--figma', f2, '--dom', d2, '--pairs', p2, '--out', o2]);
@@ -97,6 +103,7 @@ console.log('compare_fixes: ALL OK');
   assert.ok(!/rộng 358px/.test(bugTable) && /rộng 358px/.test(appx), 'rộng khung chữ: vào phụ lục');
   assert.ok(!/cao 62px/.test(bugTable), 'cao chữ lệch 2px: vào phụ lục');
   assert.ok(/\| Logo 2 \|/.test(bugTable), 'khung bọc sâu hơn lệch (logo chân trang): vẫn là nghi bug');
+  assert.ok(/\| Brand \|/.test(bugTable), 'khối nhỏ trong suốt ngay dưới khung gốc (logo) lệch: vẫn là nghi bug');
   console.log('compare/report_draft khung điện thoại: OK');
   // --clean: xoá chú thích, giữ bảng, báo ô "?" còn sót bằng mã thoát 4
   const cl = spawnSync('node', [new URL('../report_draft.mjs', import.meta.url).pathname, '--clean', md], { encoding: 'utf8' });

@@ -122,7 +122,7 @@ assert.deepStrictEqual([m3.blk.dom, m3.blk.domBox.of], [null, 0], 'khối không
     { i: 6, parent: 2, tag: 'svg', text: '', x: 352, y: 404, w: 16, h: 16, style: st },   // icon nhỏ hơn design, lệch 3px
   ] });
   const o = path.join(dir, 'ph.json');
-  execFileSync('node', [new URL('../pair_suggest.mjs', import.meta.url).pathname, '--figma', vf, '--dom', vd, '--root-dom', '1', '--hidden', 'icon/eye', '--out', o]);
+  execFileSync('node', [new URL('../pair_suggest.mjs', import.meta.url).pathname, '--figma', vf, '--dom', vd, '--root-dom', '1', '--hidden', '"icon/eye"', '--out', o]);   // dấu nháy thừa từ shell vẫn khớp
   const r4 = JSON.parse(fs.readFileSync(o, 'utf8')), h = Object.fromEntries(r4.pairs.map(p => [p.figma, p]));
   assert.deepStrictEqual(r4.exclude.map(e => e.figma).sort(), ['cur', 'eye'], 'lớp tắt và con trỏ vào exclude');
   assert.ok(!r4.todo.some(t => ['eye', 'eyev', 'cur'].includes(t.figma)), 'không còn trong todo');

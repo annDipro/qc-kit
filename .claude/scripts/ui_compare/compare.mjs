@@ -103,6 +103,10 @@ for (const n of figma.nodes) {
   if (b.y <= 1 && b.w >= figma.frame.width - 1) TOP_INSET = Math.max(TOP_INSET, b.y + b.h);
 }
 // Khung bọc trong suốt (đã lấy style, không nền, không viền): không nhìn thấy, chỉ là cách dựng lớp.
+// Khung bọc cả màn: con trực tiếp của khung gốc, trong suốt, rộng gần bằng và cao ít nhất nửa khung (không phải logo,
+// khối nhỏ nằm thẳng dưới khung gốc).
+const screenWrapper = id => { const n = F.get(id); return n?.parent === figma.frame.id && transparentFig(id) &&
+  n.w >= 0.9 * figma.frame.width && n.h >= 0.5 * figma.frame.height; };
 const transparentFig = id => {
   const n = F.get(id), s = n?.style || {};
   return n?.styleFetched === true && !s.bgGradient && !s.borderWidth && !s.shadow && (!s.bg || (parseColor(s.bg)?.[3] ?? 1) <= OTOL);
@@ -117,7 +121,7 @@ function topRef(p) {
   if (!pp || pp.figma === figma.frame.id) return rootRef(pp);
   const r = { f: figBox(pp.figma).y, d: pairBox(pp).y };
   const gp = parentPair(pp.figma);
-  if (!transparentFig(pp.figma) || (gp && gp.figma !== figma.frame.id)) return r;
+  if (!screenWrapper(pp.figma)) return r;
   const g = rootRef(gp);
   return Math.abs((r.d - g.d) - (r.f - g.f)) > TOL ? g : r;
 }
@@ -232,6 +236,7 @@ for (const p of pairs) {
     let prev = null;
     for (const q of pairs) {
       if (q === p || !q.figma || !hasDom(q) || !F.has(q.figma)) continue;
+      if (screenWrapper(q.figma)) continue;   // web bọc cả trang nên mép dưới của nó không phải mốc: đo theo cạnh khung
       const qp = parentPair(q.figma);
       if ((qp ? qp.figma : null) !== (pp ? pp.figma : null)) continue;
       const qf = figBox(q.figma);

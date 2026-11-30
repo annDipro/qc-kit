@@ -50,7 +50,8 @@ for (const n of F) {
 }
 for (const id of statusIds) { abs.delete(id); depth.delete(id); }
 // Trạng thái của component: lớp đã tắt ở instance của màn chính (--hidden, theo tên) và con trỏ nhập "|" không so.
-const hiddenNames = new Set(String(a.hidden || '').split(',').map(x => x.trim()).filter(Boolean));
+// bỏ dấu nháy thừa: shell có thể truyền nguyên `"tên"` (ví dụ `${4:+--hidden "$4"}`), khi đó tên không khớp lớp nào
+const hiddenNames = new Set(String(a.hidden || '').split(',').map(x => x.trim().replace(/^["']+|["']+$/g, '')).filter(Boolean));
 const autoEx = [], autoIds = new Set();
 if (a['root-dom'] != null) for (const n of F) {
   if (autoIds.has(n.parent)) { autoIds.add(n.id); continue; }
@@ -59,6 +60,8 @@ if (a['root-dom'] != null) for (const n of F) {
   if (why) { autoIds.add(n.id); autoEx.push({ figma: n.id, reason: why }); }
 }
 for (const id of autoIds) { abs.delete(id); depth.delete(id); }
+for (const h of hiddenNames) if (!F.some(n => n.name === h))
+  console.warn(`pair_suggest: --hidden "${h}" không khớp lớp nào trong biến thể này (biến thể có thể đặt tên khác: exclude tay)`);
 const rootDom = a['root-dom'] != null ? D[+a['root-dom']] : null;
 if (a['root-dom'] != null && !rootDom) { console.error(`--root-dom ${a['root-dom']}: không có phần tử này trong ${a.dom}`); process.exit(1); }
 // Lệch chung của cả màn (ví dụ design có thanh trạng thái điện thoại 44px phía trên, web thì không): lấy trung vị

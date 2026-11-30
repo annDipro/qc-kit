@@ -86,7 +86,8 @@ const kbWhy = f => {
   const n = fig.get(f.figma);
   // chỉ khung bọc cấp đầu (design vẽ khung điện thoại, web bọc cả trang): compare đo con của nó theo khung gốc.
   // Khung bọc sâu hơn (ví dụ logo) lệch thì con dịch theo, nhìn thấy được: giữ trong bảng nghi bug.
-  if (n && n.type !== 'text' && n.parent === F.frame.id && (f.group === 'size' || f.group === 'position') && transparent(n) && pairedBelow(n.id))
+  if (n && n.type !== 'text' && n.parent === F.frame.id && n.w >= 0.9 * F.frame.width && n.h >= 0.5 * F.frame.height &&
+      (f.group === 'size' || f.group === 'position') && transparent(n) && pairedBelow(n.id))
     return 'khung bọc cả màn trong suốt (không nền, không viền), phần tử bên trong đã so riêng';
   if (n?.type === 'text' && !fontOrTextBad.has(f.figma)) {
     if (f.prop === 'rộng') return 'khung chữ rộng hẹp khác nhau, chữ và cỡ chữ khớp (xem chữ có lệch chỗ không)';
