@@ -99,4 +99,34 @@ assert.deepStrictEqual([m3.blk.dom, m3.blk.domBox.of], [null, 0], 'khối không
   assert.deepStrictEqual(v.v.skip, ['vị trí', 'rộng']);
   assert.ok(!v.lab.checkText && v.lab.skip.includes('rộng'), 'chữ mẫu của biến thể: không đối chiếu nội dung, không so rộng');
 }
+// --hidden (lớp tắt ở instance màn chính), con trỏ "|", phần tử đứng sau chữ mẫu không so vị trí ngang, icon ↔ svg
+{
+  const vf = W('h.json', { frame: { id: 'v' }, nodes: [
+    { id: 'v', name: 'Case=Input', type: 'component', parent: null, x: 0, y: 0, w: 300, h: 70 },
+    { id: 'row', name: 'title', type: 'frame', parent: 'v', x: 0, y: 0, w: 300, h: 20 },
+    { id: 'lab', name: 'Title Field', type: 'text', parent: 'row', x: 0, y: 0, w: 60, h: 20, text: 'Title Field' },
+    { id: 'req', name: '必須', type: 'text', parent: 'row', x: 64, y: 0, w: 30, h: 20, text: '必須' },
+    { id: 'box', name: 'Input Area', type: 'frame', parent: 'v', x: 0, y: 30, w: 300, h: 40 },
+    { id: 'cur', name: '|', type: 'text', parent: 'box', x: 80, y: 10, w: 4, h: 20, text: '|' },
+    { id: 'eye', name: 'icon/eye', type: 'instance', parent: 'box', x: 268, y: 10, w: 20, h: 20 },
+    { id: 'eyev', name: 'Vector', type: 'vector', parent: 'eye', x: 2, y: 2, w: 16, h: 16 },
+    { id: 'info', name: 'icon/info', type: 'instance', parent: 'row', x: 280, y: 1, w: 18, h: 18 },
+  ] });
+  const vd = W('hd.json', { nodes: [
+    { i: 0, parent: -1, tag: 'body', text: '', x: 0, y: 0, w: 390, h: 800, style: st },
+    { i: 1, parent: 0, tag: 'div', text: '', x: 16, y: 400, w: 358, h: 70, style: st },
+    { i: 2, parent: 1, tag: 'div', text: '', x: 16, y: 400, w: 358, h: 20, style: st },
+    { i: 3, parent: 2, tag: 'label', text: 'メールアドレス', x: 16, y: 400, w: 120, h: 20, style: st },
+    { i: 4, parent: 2, tag: 'span', text: '必須', x: 140, y: 400, w: 30, h: 20, style: st },
+    { i: 5, parent: 1, tag: 'input', text: '', x: 16, y: 430, w: 358, h: 40, style: st },
+    { i: 6, parent: 2, tag: 'svg', text: '', x: 352, y: 404, w: 16, h: 16, style: st },   // icon nhỏ hơn design, lệch 3px
+  ] });
+  const o = path.join(dir, 'ph.json');
+  execFileSync('node', [new URL('../pair_suggest.mjs', import.meta.url).pathname, '--figma', vf, '--dom', vd, '--root-dom', '1', '--hidden', 'icon/eye', '--out', o]);
+  const r4 = JSON.parse(fs.readFileSync(o, 'utf8')), h = Object.fromEntries(r4.pairs.map(p => [p.figma, p]));
+  assert.deepStrictEqual(r4.exclude.map(e => e.figma).sort(), ['cur', 'eye'], 'lớp tắt và con trỏ vào exclude');
+  assert.ok(!r4.todo.some(t => ['eye', 'eyev', 'cur'].includes(t.figma)), 'không còn trong todo');
+  assert.strictEqual(h.req.dom, 4); assert.ok(h.req.skip.includes('vị trí trái') && h.req.skip.includes('vị trí phải'), '必須 đứng sau chữ mẫu: không so vị trí ngang');
+  assert.strictEqual(h.info.dom, 6); assert.notStrictEqual(h.info.match, 'thấp', 'icon ↔ svg trong khối cha đã ghép không bị xếp "thấp"');
+}
 console.log('pair_suggest: ALL OK');

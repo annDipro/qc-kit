@@ -6,6 +6,8 @@
 //   node pair_suggest.mjs --figma figma-390-<trạng thái>.json --dom dom-390-<trạng thái>.json --root-dom <i> --out ...
 //     (--root-dom: trạng thái của một component; gốc Figma là biến thể nằm ở (0,0), ghim nó vào phần tử web <i>
 //      để các con được chiếu vào đúng chỗ trên trang; gốc tự có skip vị trí, rộng vì biến thể có bề rộng mẫu)
+//     --hidden "<tên lớp>,<tên lớp>": lớp mà instance ở màn chính đã tắt (get_component_states → overrides có "visible");
+//      node cùng tên trong biến thể được đưa vào `exclude` kèm lý do, không vào `todo`.
 //
 // Cách ghép: từ ngoài vào trong theo tầng; mỗi node chọn phần tử web có khung trùng nhiều nhất (IoU) sau khi chiếu
 // vào khung của tổ tiên đã ghép, cộng điểm khi chữ giống hệt. Mỗi phần tử web chỉ ghép một lần.
@@ -47,6 +49,16 @@ for (const n of F) {
   (function mark(id) { statusIds.add(id); for (const c of F) if (c.parent === id) mark(c.id); })(top.id);
 }
 for (const id of statusIds) { abs.delete(id); depth.delete(id); }
+// Trạng thái của component: lớp đã tắt ở instance của màn chính (--hidden, theo tên) và con trỏ nhập "|" không so.
+const hiddenNames = new Set(String(a.hidden || '').split(',').map(x => x.trim()).filter(Boolean));
+const autoEx = [], autoIds = new Set();
+if (a['root-dom'] != null) for (const n of F) {
+  if (autoIds.has(n.parent)) { autoIds.add(n.id); continue; }
+  const why = hiddenNames.has(n.name) ? `Lớp "${n.name}" đã tắt ở instance của màn chính (override visible)`
+    : n.type === 'text' && norm(n.text) === '|' ? 'Con trỏ nhập nhấp nháy, không đo được' : '';
+  if (why) { autoIds.add(n.id); autoEx.push({ figma: n.id, reason: why }); }
+}
+for (const id of autoIds) { abs.delete(id); depth.delete(id); }
 const rootDom = a['root-dom'] != null ? D[+a['root-dom']] : null;
 if (a['root-dom'] != null && !rootDom) { console.error(`--root-dom ${a['root-dom']}: không có phần tử này trong ${a.dom}`); process.exit(1); }
 // Lệch chung của cả màn (ví dụ design có thanh trạng thái điện thoại 44px phía trên, web thì không): lấy trung vị
@@ -138,7 +150,8 @@ for (let k = 0; k < byDepth.length;) {
       const key = ft || label, clash = key.length >= 2 && dt && !sameText && !dt.includes(key);
       // node chữ: phần tử có chính chữ đó thắng khối bọc chỉ chứa chữ đó trong con cháu (khối logo + tiêu đề)
       const ownText = ft && own === ft ? 0.2 : 0;
-      cand.push({ f, d, o, sameText, score: o + (sameText ? 0.5 : 0) + ownText - (clash ? 0.6 : 0) + tie });
+      const icon = !!proj && within && f.type !== 'text' && Math.max(fb.w, fb.h) <= 32 && ['svg', 'img'].includes(d.tag);
+      cand.push({ f, d, o, sameText, icon, score: o + (sameText ? 0.5 : 0) + ownText - (clash ? 0.6 : 0) + tie });
     }
   }
   cand.sort((x, y) => y.score - x.score);
@@ -147,7 +160,9 @@ for (let k = 0; k < byDepth.length;) {
     usedF.add(c.f.id); usedD.add(c.d.i); domOf.set(c.f.id, c.d);
     pairs.push({
       figma: c.f.id, dom: c.d.i, role: c.f.type === 'text' ? 'text' : c.d.tag, level: Math.min(4, Math.max(1, lv)),
-      match: c.o >= 0.8 || (c.sameText && c.o >= 0.5) ? 'cao' : c.o >= 0.5 || c.sameText ? 'trung bình' : 'thấp',
+      // icon nhỏ ↔ svg/img trong khối cha đã ghép: khung lệch vài px làm tỉ lệ trùng thấp dù đúng phần tử.
+      // Chữ mẫu trong biến thể ("Label Name") rộng khác chữ thật nên trùng khung thấp dù đúng phần tử.
+      match: c.o >= 0.8 || (c.sameText && c.o >= 0.5) ? 'cao' : c.o >= 0.5 || c.sameText || (c.icon && c.o > 0) || (rootDom && c.f.type === 'text' && c.o >= 0.3) ? 'trung bình' : 'thấp',
       // biến thể component chứa chữ mẫu ("Title Field"): chỉ đối chiếu chữ khi giống hệt
       ...(c.f.type === 'text' && (!rootDom || c.sameText) ? { checkText: true } : {}),
       ...(c.f.type === 'text' && rootDom && !c.sameText ? { skip: ['rộng', 'vị trí'] } : {}),   // rộng theo chữ mẫu
@@ -159,7 +174,7 @@ for (let k = 0; k < byDepth.length;) {
 // nên node chữ Figma chưa ghép mà cha đã ghép vào phần tử đó thì ghép chung (chỉ so style chữ, không so khung).
 for (const f of F) {
   if (usedF.has(f.id) || f.type !== 'text' || !abs.has(f.id)) continue;
-  const d = domOf.get(f.parent);
+  const d = domOf.get(pairedAnc(f)?.id);   // cha gần nhất đã ghép (design có thể bọc chữ thêm một khung)
   if (!d || !(['input', 'textarea'].includes(d.tag) || norm(d.text))) continue;   // `text` của web là chữ riêng của phần tử
   usedF.add(f.id);
   pairs.push({ figma: f.id, dom: d.i, role: 'text', level: 4, match: 'trung bình', skip: ['vị trí', 'rộng', 'cao'],
@@ -185,7 +200,14 @@ for (const f of F) {
 }
 const order = new Map(F.map((n, i) => [n.id, i]));
 pairs.sort((x, y) => order.get(x.figma) - order.get(y.figma));
-const todo = F.filter(n => !usedF.has(n.id) && !statusIds.has(n.id) && !skipTwin.has(n.id)).map(n => {
+// Trạng thái của component: phần tử đứng sau một chữ mẫu ("Title Field" ↔ nhãn thật) bị chữ đó đẩy ngang, cạnh phải thì
+// theo bề rộng mẫu: không so vị trí ngang (vị trí dọc, kích thước, style vẫn so).
+if (rootDom) for (const p of pairs) {
+  const f = byId.get(p.figma);
+  const pushed = (fKids.get(f.parent) || []).some(sb => sb.type === 'text' && sb.x < f.x && pairs.some(q => q.figma === sb.id && q.dom != null && !q.checkText));
+  if (pushed) p.skip = [...new Set([...(p.skip || []), 'vị trí trái', 'vị trí phải'])];
+}
+const todo = F.filter(n => !usedF.has(n.id) && !statusIds.has(n.id) && !skipTwin.has(n.id) && !autoIds.has(n.id)).map(n => {
   const b = abs.get(n.id);
   // node Figma trùng khung với node đã ghép (khung bọc chỉ có một con): web thường chỉ có một phần tử cho cả hai
   const twin = b && pairs.find(p => iou(b, abs.get(p.figma)) >= 0.95);
@@ -196,7 +218,7 @@ const todo = F.filter(n => !usedF.has(n.id) && !statusIds.has(n.id) && !skipTwin
       : OPAQUE.has(n.type) ? 'nét vẽ nhỏ (so ở cấp icon/khối cha)' : 'không có phần tử web trùng khung',
   };
 });
-const exclude = statusRoots.length ? [{ figma: statusRoots, reason: 'Thanh trạng thái điện thoại (giờ, sóng, pin) trong design, không phải UI web' }] : [];
+const exclude = [...(statusRoots.length ? [{ figma: statusRoots, reason: 'Thanh trạng thái điện thoại (giờ, sóng, pin) trong design, không phải UI web' }] : []), ...autoEx];
 fs.writeFileSync(a.out, JSON.stringify({ pairs, exclude, todo, twins: [...skipTwin] }, null, 1));
 const cnt = k => pairs.filter(p => p.match === k).length;
 console.log(`pair_suggest: ${F.length} node Figma | ghép ${pairs.length} (cao ${cnt('cao')}, trung bình ${cnt('trung bình')}, thấp ${cnt('thấp')}) | chưa ghép ${todo.length} | khung bọc trùng bỏ qua ${skipTwin.size}${statusRoots.length ? ' | đã loại thanh trạng thái' : ''}\n  -> ${a.out}`);

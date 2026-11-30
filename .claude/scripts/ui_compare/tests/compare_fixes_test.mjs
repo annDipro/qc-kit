@@ -107,3 +107,32 @@ console.log('compare_fixes: ALL OK');
   assert.strictEqual(spawnSync('node', [new URL('../report_draft.mjs', import.meta.url).pathname, '--clean', md]).status, 1, 'chú thích chưa đóng: không ghi');
   console.log('report_draft --clean: OK');
 }
+
+// --baseline: lệch đã có ở màn chính (cùng phần tử theo thẻ + chữ, cùng thuộc tính và giá trị) không tính là lệch mới
+// của trạng thái, kể cả khi chỉ số phần tử đổi vì trạng thái chèn thêm phần tử.
+{
+  const fm = W('bm.json', { frame: { id: 'r', name: 'F', width: 300, height: 100 }, nodes: [
+    { id: 'r', name: 'F', type: 'frame', parent: 'c', x: 0, y: 0, w: 300, h: 100, styleFetched: true, style: {} },
+    { id: 'b', name: 'Button', type: 'frame', parent: 'r', x: 0, y: 0, w: 300, h: 40, styleFetched: true, style: { bg: '#ff0000', radius: 8 } }] });
+  const dm = W('bd.json', { page: { width: 300, height: 100, docHeight: 100 }, nodes: [
+    { i: 0, parent: -1, tag: 'main', text: '', x: 0, y: 0, w: 300, h: 100, style: S() },
+    { i: 1, parent: 0, tag: 'button', text: 'ログイン', x: 0, y: 0, w: 300, h: 40, style: S({ bg: 'rgb(255, 0, 0)', radius: 10 }) }] });
+  const pm = W('bp.json', { pairs: [{ figma: 'r', dom: 0, match: 'cao' }, { figma: 'b', dom: 1, match: 'cao' }] });
+  const rm = path.join(dir, 'br.json');
+  const cmp = new URL('../compare.mjs', import.meta.url).pathname;
+  execFileSync('node', [cmp, '--figma', fm, '--dom', dm, '--pairs', pm, '--out', rm]);
+  // trạng thái focus: biến thể riêng (id khác), web chèn thêm một phần tử phía trước nên nút là i=2; nền đổi màu
+  const fs2 = W('bs.json', { frame: { id: 'v', name: 'Focus=Yes', width: 300, height: 40 }, nodes: [
+    { id: 'v', name: 'Focus=Yes', type: 'component', parent: 'set', x: 0, y: 0, w: 300, h: 40, styleFetched: true, style: { bg: '#00ff00', radius: 8 } }] });
+  const ds = W('bsd.json', { page: { width: 300, height: 100, docHeight: 100 }, nodes: [
+    { i: 0, parent: -1, tag: 'main', text: '', x: 0, y: 0, w: 300, h: 100, style: S() },
+    { i: 1, parent: 0, tag: 'p', text: 'x', x: 0, y: 50, w: 10, h: 10, style: S() },
+    { i: 2, parent: 0, tag: 'button', text: 'ログイン', x: 0, y: 0, w: 300, h: 40, style: S({ bg: 'rgb(255, 0, 0)', radius: 10 }) }] });
+  const ps = W('bsp.json', { pairs: [{ figma: 'v', dom: 2, match: 'cao', skip: ['vị trí'] }] });
+  const rs = path.join(dir, 'bsr.json');
+  execFileSync('node', [cmp, '--figma', fs2, '--dom', ds, '--pairs', ps, '--baseline', rm, '--baseline-dom', dm, '--out', rs]);
+  const r3 = JSON.parse(fs.readFileSync(rs, 'utf8'));
+  assert.deepStrictEqual(r3.findings.map(f => f.prop).sort(), ['bo góc', 'màu nền'], 'findings giữ đủ');
+  assert.deepStrictEqual(r3.newInState.map(f => f.prop), ['màu nền'], 'bo góc 8 → 10 đã có ở màn chính: không phải lệch mới');
+  console.log('compare --baseline: OK');
+}

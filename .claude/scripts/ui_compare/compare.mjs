@@ -4,6 +4,9 @@
 // Dùng:
 //   node compare.mjs --figma figma-1440.json --dom dom-1440.json --pairs pairs-1440.json --out result-1440.json
 //        [--tol 1] [--color-tol 2] [--opacity-tol 0.02]
+//   So một trạng thái (focus, lỗi...): thêm --baseline result-<size>.json --baseline-dom dom-<size>.json (kết quả và bản
+//   đo của màn chính). Lệch trùng với màn chính (cùng phần tử web, cùng thuộc tính, cùng giá trị hai bên) được đánh dấu
+//   `inMain: true`; `newInState` chỉ còn lệch mới của trạng thái. `findings` vẫn giữ đủ.
 //
 // Quy tắc: vị trí tính TƯƠNG ĐỐI trong cặp cha gần nhất đã ghép (cha lệch thì không báo lặp ở con);
 // kích thước lệch do cha lệch cùng một lượng thì ghi vào `inherited`, không vào `findings`;
@@ -514,6 +517,24 @@ for (const c of cands) {
 }
 const candidateGroups = [...groups.values()].sort((u, v) => u.members[0].y - v.members[0].y);
 
+// ---- trạng thái: lệch nào đã có ở màn chính. Phần tử web nhận theo thẻ + chữ + loại ô (chỉ số có thể đổi khi
+// trạng thái chèn thêm phần tử, ví dụ dòng báo lỗi).
+let newInState;
+if (a.baseline) {
+  need(a, ['baseline-dom']);
+  const base = readJson(a.baseline), bDom = readJson(a['baseline-dom']);
+  const sigOf = (nodes) => {
+    const kids = new Map(); for (const n of nodes) { if (!kids.has(n.parent)) kids.set(n.parent, []); kids.get(n.parent).push(n); }
+    const deep = n => normText(n.text) + (kids.get(n.i) || []).map(deep).join('');
+    return new Map(nodes.map(n => [n.i, `${n.tag}|${deep(n).slice(0, 40)}|${n.attrs?.type || ''}|${n.attrs?.placeholder || ''}`]));
+  };
+  const key = (sig, f) => `${sig.get(f.dom)}|${f.prop}|${f.expected}|${f.actual}`;
+  const bSig = sigOf(bDom.nodes), sSig = sigOf(dom.nodes);
+  const seen = new Set([...base.findings, ...(base.inherited || [])].filter(f => f.dom != null).map(f => key(bSig, f)));
+  for (const f of findings) if (f.dom != null && seen.has(key(sSig, f))) f.inMain = true;
+  newInState = findings.filter(f => !f.inMain);
+}
+
 const out = {
   meta: { tolerance: TOL, colorTolerance: CTOL, opacityTolerance: OTOL, pairs: pairs.length,
     figmaFrame: figma.frame, page: dom.page, checkTypes: CHECKS, summary, uncertainPairs: lowPairs, consistency,
@@ -521,9 +542,12 @@ const out = {
   elements: { figma: { total: figma.nodes.length, ...figStatus }, extra_on_web: extraOnWeb, unmatchedFigma, excluded: excludes, warnings: pairWarnings },
   unmatchedDomCandidates: { note: 'Ứng viên cần xác minh, chưa phải kết luận thừa item', total: cands.length, groups: candidateGroups },
   findings, inherited, uncertain, ok, okComplete, pairs: pairResults,
+  ...(newInState ? { newInState } : {}),
 };
 fs.writeFileSync(a.out, JSON.stringify(out, null, 1));
 const by = {};
 for (const f of findings) by[f.group] = (by[f.group] || 0) + 1;
 console.log(`compare: ${pairs.length} cặp | khớp ${ok.length} (đủ mọi phép ${okComplete.length}) | nghi lệch ${findings.length} ` +
   `${JSON.stringify(by)} | kế thừa từ cha ${inherited.length} | cặp ghép thấp ${uncertain.length} | nhất quán checks/findings: ${consistency.ok ? 'OK' : 'LỖI'}\n  phần tử Figma ${JSON.stringify(figStatus)} | ứng viên web chưa ghép ${cands.length} (${candidateGroups.length} nhóm)${pairWarnings.length ? ' | CẢNH BÁO: ' + pairWarnings.length : ''}\n  -> ${a.out}`);
+if (newInState) console.log(`  lệch MỚI của trạng thái (không có ở màn chính): ${newInState.length}/${findings.length}` +
+  newInState.map(f => `\n   - ${f.role || f.figma} | ${f.prop}: ${f.expected} → ${f.actual}`).join(''));
