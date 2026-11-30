@@ -75,4 +75,28 @@ assert.ok(!m3.sb && !m3.clk, 'không ghép phần tử trong thanh trạng thái
 assert.strictEqual(m3.wrap.dom, 1); assert.strictEqual(m3.inner, undefined, 'lớp bọc trùng khung chỉ ghép lớp ngoài');
 assert.strictEqual(m3.a.dom, 2); assert.strictEqual(m3.b.dom, 3);
 assert.deepStrictEqual([m3.blk.dom, m3.blk.domBox.of], [null, 0], 'khối không có thẻ web riêng: khung ảo theo phần tử chung');
+// --root-dom: biến thể component nằm ở (0,0), phần tử web ở giữa trang; chữ mẫu không đối chiếu; chữ trong ô nhập ghép vào ô
+{
+  const vf = W('v.json', { frame: { id: 'v' }, nodes: [
+    { id: 'v', name: 'Case=Error', type: 'component', parent: null, x: 0, y: 0, w: 300, h: 100 },
+    { id: 'lab', name: 'Title Field', type: 'text', parent: 'v', x: 0, y: 0, w: 80, h: 20, text: 'Title Field' },
+    { id: 'box', name: 'Input Area', type: 'frame', parent: 'v', x: 0, y: 30, w: 300, h: 40 },
+    { id: 'ph', name: 'Input area', type: 'text', parent: 'box', x: 12, y: 40, w: 200, h: 20, text: 'Input area' },
+    { id: 'err', name: 'msg', type: 'text', parent: 'v', x: 0, y: 80, w: 300, h: 20, text: 'Sample error' },
+  ] });
+  const vd = W('vd.json', { nodes: [
+    { i: 0, parent: -1, tag: 'body', text: '', x: 0, y: 0, w: 390, h: 800, style: st },
+    { i: 1, parent: 0, tag: 'h1', text: 'Sample error', x: 0, y: 0, w: 300, h: 20, style: st },   // bẫy: cùng chữ, ngoài component
+    { i: 2, parent: 0, tag: 'div', text: '', x: 16, y: 400, w: 358, h: 100, style: st },
+    { i: 3, parent: 2, tag: 'label', text: 'メールアドレス', x: 16, y: 400, w: 100, h: 20, style: st },
+    { i: 4, parent: 2, tag: 'input', text: '', x: 16, y: 430, w: 358, h: 40, style: st },
+    { i: 5, parent: 2, tag: 'p', text: 'メール形式が正しくありません', x: 16, y: 480, w: 358, h: 20, style: st },
+  ] });
+  const o = path.join(dir, 'pv.json');
+  execFileSync('node', [new URL('../pair_suggest.mjs', import.meta.url).pathname, '--figma', vf, '--dom', vd, '--root-dom', '2', '--out', o]);
+  const v = Object.fromEntries(JSON.parse(fs.readFileSync(o, 'utf8')).pairs.map(p => [p.figma, p]));
+  assert.deepStrictEqual([v.v.dom, v.lab.dom, v.box.dom, v.ph.dom, v.err.dom], [2, 3, 4, 4, 5], 'ghim gốc rồi ghép trong phần tử đó');
+  assert.deepStrictEqual(v.v.skip, ['vị trí', 'rộng']);
+  assert.ok(!v.lab.checkText && v.lab.skip.includes('rộng'), 'chữ mẫu của biến thể: không đối chiếu nội dung, không so rộng');
+}
 console.log('pair_suggest: ALL OK');

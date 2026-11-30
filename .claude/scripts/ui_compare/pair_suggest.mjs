@@ -3,6 +3,9 @@
 //
 // Dùng:
 //   node pair_suggest.mjs --figma figma-1440.json --dom dom-1440.json --out pairs-1440.json
+//   node pair_suggest.mjs --figma figma-390-<trạng thái>.json --dom dom-390-<trạng thái>.json --root-dom <i> --out ...
+//     (--root-dom: trạng thái của một component; gốc Figma là biến thể nằm ở (0,0), ghim nó vào phần tử web <i>
+//      để các con được chiếu vào đúng chỗ trên trang; gốc tự có skip vị trí, rộng vì biến thể có bề rộng mẫu)
 //
 // Cách ghép: từ ngoài vào trong theo tầng; mỗi node chọn phần tử web có khung trùng nhiều nhất (IoU) sau khi chiếu
 // vào khung của tổ tiên đã ghép, cộng điểm khi chữ giống hệt. Mỗi phần tử web chỉ ghép một lần.
@@ -44,6 +47,8 @@ for (const n of F) {
   (function mark(id) { statusIds.add(id); for (const c of F) if (c.parent === id) mark(c.id); })(top.id);
 }
 for (const id of statusIds) { abs.delete(id); depth.delete(id); }
+const rootDom = a['root-dom'] != null ? D[+a['root-dom']] : null;
+if (a['root-dom'] != null && !rootDom) { console.error(`--root-dom ${a['root-dom']}: không có phần tử này trong ${a.dom}`); process.exit(1); }
 // Lệch chung của cả màn (ví dụ design có thanh trạng thái điện thoại 44px phía trên, web thì không): lấy trung vị
 // độ lệch của các chữ xuất hiện đúng một lần ở cả hai bên rồi dời mọi khung design theo đó trước khi ghép.
 {
@@ -57,7 +62,7 @@ for (const id of statusIds) { abs.delete(id); depth.delete(id); }
   }
   const med = v => v.sort((p, q) => p - q)[v.length >> 1];
   const ox = dx.length >= 3 && Math.abs(med(dx)) > 2 ? med(dx) : 0, oy = dy.length >= 3 && Math.abs(med(dy)) > 2 ? med(dy) : 0;
-  if (ox || oy) {
+  if ((ox || oy) && !rootDom) {
     for (const [id, b] of abs) if (depth.get(id) > 0) abs.set(id, { ...b, x: b.x + ox, y: b.y + oy });
     console.log(`pair_suggest: design lệch chung so với web ${Math.round(ox)}px ngang, ${Math.round(oy)}px dọc (từ ${dy.length} chữ khớp), đã bù trước khi ghép`);
   }
@@ -91,6 +96,12 @@ for (const n of F) {
 }
 const usedF = new Set(), usedD = new Set(), pairs = [], domOf = new Map();
 const pairedAnc = f => { for (let c = byId.get(f.parent); c; c = byId.get(c.parent)) if (domOf.has(c.id)) return c; return null; };
+if (rootDom) {
+  const root = F.find(n => depth.get(n.id) === 0);
+  usedF.add(root.id); usedD.add(rootDom.i); domOf.set(root.id, rootDom);
+  pairs.push({ figma: root.id, dom: rootDom.i, role: rootDom.tag, level: 1, match: 'cao', skip: ['vị trí', 'rộng'],
+    note: `${root.name.slice(0, 30)} ↔ <${rootDom.tag}> (ghim bằng --root-dom; biến thể có bề rộng mẫu)` });
+}
 const byDepth = [...depth.entries()].sort((x, y) => x[1] - y[1]);
 for (let k = 0; k < byDepth.length;) {
   const lv = byDepth[k][1], cand = [];
@@ -109,6 +120,7 @@ for (let k = 0; k < byDepth.length;) {
     for (const d of D) {
       if (usedD.has(d.i)) continue;
       const within = !proj || inSub(d, dA);
+      if (rootDom && d !== rootDom && !inSub(d, rootDom)) continue;   // trạng thái của một component: chỉ trong phần tử đó
       const o = Math.max(proj && within ? iou(proj, d) : 0, proj ? iou(fb, d) - 0.1 : iou(fb, d));
       const dt = norm(deepText(d));
       // node chữ: chữ giống hệt (kể cả khi phần tử web có thêm con như "必須"). Khung: nhãn đến từ con cháu,
@@ -134,10 +146,22 @@ for (let k = 0; k < byDepth.length;) {
     pairs.push({
       figma: c.f.id, dom: c.d.i, role: c.f.type === 'text' ? 'text' : c.d.tag, level: Math.min(4, Math.max(1, lv)),
       match: c.o >= 0.8 || (c.sameText && c.o >= 0.5) ? 'cao' : c.o >= 0.5 || c.sameText ? 'trung bình' : 'thấp',
-      ...(c.f.type === 'text' ? { checkText: true } : {}),
+      // biến thể component chứa chữ mẫu ("Title Field"): chỉ đối chiếu chữ khi giống hệt
+      ...(c.f.type === 'text' && (!rootDom || c.sameText) ? { checkText: true } : {}),
+      ...(c.f.type === 'text' && rootDom && !c.sameText ? { skip: ['rộng', 'vị trí'] } : {}),   // rộng theo chữ mẫu
       note: `${c.f.name.slice(0, 30)} ↔ <${c.d.tag}>${c.sameText ? (c.f.text ? ', chữ giống' : ', cùng nhãn') : ''}, trùng khung ${Math.round(c.o * 100)}%${c.o < 0.3 ? ' (ghép theo chữ, khung lệch: kiểm khối thiếu/thừa phía trên)' : ''}`,
     });
   }
+}
+// Chữ bên trong ô nhập (chữ gợi ý, chữ đã nhập) hoặc phần tử web có chữ riêng: web chỉ có một phần tử cho cả khung và chữ,
+// nên node chữ Figma chưa ghép mà cha đã ghép vào phần tử đó thì ghép chung (chỉ so style chữ, không so khung).
+for (const f of F) {
+  if (usedF.has(f.id) || f.type !== 'text' || !abs.has(f.id)) continue;
+  const d = domOf.get(f.parent);
+  if (!d || !(['input', 'textarea'].includes(d.tag) || norm(d.text))) continue;   // `text` của web là chữ riêng của phần tử
+  usedF.add(f.id);
+  pairs.push({ figma: f.id, dom: d.i, role: 'text', level: 4, match: 'trung bình', skip: ['vị trí', 'rộng', 'cao'],
+    note: `${f.name.slice(0, 30)} ↔ chữ trong <${d.tag}> đã ghép với khung cha (chỉ so style chữ)` });
 }
 // Khung design không có phần tử web riêng (web không bọc các con bằng một thẻ): gợi ý khung ảo = vùng bao các con
 // đã ghép, tính theo phần tử web chung gần nhất của chúng.
