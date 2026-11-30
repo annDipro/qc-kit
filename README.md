@@ -46,7 +46,7 @@ flowchart LR
 | `/review-tcs` | Sau khi sinh hoặc sửa TC | Tên module | `[module]-review-vN.md` (ngắn, gom theo TC) và `[module]-review-detail-vN.md` (bằng chứng). Không tự sửa TC |
 | `/export-xlsx` | TC đã review xong, cần đưa lên Google Sheet | Đường dẫn file `.md` (hoặc tên module), `web` hoặc `app` | `.xlsx` cùng tên, đúng template, giữ dropdown |
 | `/update-tcs` | Spec đổi khi TC đã có | File `.xlsx` đang chạy hoặc `.md`, spec mới, `--note` nếu muốn | TC version mới, Changelog, analysis cập nhật. File cũ giữ nguyên |
-| `/ui-compare` | So web thật với design | Link web và link Figma (có `node-id`), thứ tự nào cũng được | `[module]-uicompare-vN.md` (và `.html`): danh sách nghi bug UI kèm ảnh |
+| `/ui-compare` | So web thật với design | Link web và link Figma (có `node-id`), thứ tự nào cũng được | `[module]-uicompare-vN.md` (và `.html`): báo cáo một trang, bảng nghi bug UI kèm ảnh; `-phuluc.md`: số đo chi tiết và phạm vi kiểm tra |
 | `/gen-bug-report` | Gặp bug, cần viết ticket | Mô tả lỗi viết sơ, môi trường, ảnh | Bug report đủ bước tái hiện, severity, priority, dán thẳng vào Backlog |
 | `/gen-automation` | Muốn chạy tự động bộ TC trên web | Tên module (phải có file TC) | Script Playwright và `[module]-automation-report-vN.md`; assertion fail được báo là nghi bug |
 
@@ -60,6 +60,7 @@ flowchart LR
 /update-tcs testing/login/login-testcases-v1.xlsx "Mật khẩu tối thiểu đổi từ 8 lên 10 ký tự" --note "BA chốt 21/11"
 /ui-compare https://dev.example.com/login https://www.figma.com/design/<key>/<tên>?node-id=12-34
 /ui-compare https://dev.example.com/login <link Figma> --quick
+/ui-compare --batch "<link web 1> <link Figma 1>" "<link web 2> <link Figma 2>" --quick
 /gen-bug-report Trang login bấm Đăng nhập 2 lần thì tạo 2 phiên, Chrome 131, dev
 /gen-automation login
 ```
@@ -69,6 +70,8 @@ flowchart LR
 - **`/gen-tcs` khi chưa có analysis** sẽ hỏi chạy bản đầy đủ (phân tích trước rồi sinh) hay bản Quick (sinh thẳng từ spec). Bản đầy đủ có Q&A cho BA và trace TC về Acceptance Criteria.
 - **Analysis là file để QC sửa.** Đọc Summary, Q&A và Lệch spec ở đầu file; hiểu sai ở Summary thì sửa ngay trong file trước khi `/gen-tcs`.
 - **`/ui-compare --quick`** nhanh hơn, so theo khối lớn và so chữ trước, phù hợp lần chạy đầu. Bỏ `--quick` khi cần số đo từng phần tử.
+- **Màn ít phần tử (login, form ngắn)** nên chạy `--quick` trước. **Nhiều màn:** dùng `--batch`, các màn chạy song song, bạn làm việc khác trong lúc chờ.
+- **Trạng thái khi thao tác** (ô trống, focus, lỗi nhập, nút khoá, hover): `/ui-compare` tự liệt kê và so với biến thể của component trong design, kết quả ở bảng "Trạng thái khi thao tác". Dòng ghi "design không có" hoặc "chưa so" là phần QC cần tự kiểm. Menu, dropdown, modal: gửi kèm link Figma của trạng thái mở và `--steps "bấm …"` để so. Bỏ phần này bằng `--no-states`.
 - **Trang cần đăng nhập:** `/ui-compare` mở trình duyệt để bạn tự đăng nhập, không dán mật khẩu vào chat.
 - **Mọi dòng trong báo cáo ui-compare là nghi bug.** Xem ảnh, xác nhận rồi mới chuyển `/gen-bug-report`.
 

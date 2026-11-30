@@ -31,7 +31,8 @@ const D = new Map(dom.nodes.map(n => [n.i, n]));
 function figBox(id) {
   const n = F.get(id);
   let x = 0, y = 0, c = n;
-  while (c && c.parent) { x += c.x; y += c.y; c = F.get(c.parent); }
+  // dừng ở khung gốc: x, y của khung là vị trí trên trang design, không phải trong màn hình
+  while (c && c.parent && c.id !== figma.frame.id) { x += c.x; y += c.y; c = F.get(c.parent); }
   return { x, y, w: n.w, h: n.h };
 }
 const domBox = i => { const n = D.get(i); return { x: n.x, y: n.y, w: n.w, h: n.h }; };
@@ -58,12 +59,15 @@ function parentPair(figmaId) {
   return null;
 }
 
-// Chữ phía web: ưu tiên chữ trực tiếp của phần tử; chỉ khi rỗng mới lấy chữ gộp từ con cháu.
+// Chữ phía web: chữ của phần tử cộng chữ của con cháu (link, chữ đậm nằm trong câu), trừ con cháu đã ghép riêng
+// với một node Figma khác (ví dụ "必須" trong nhãn): phần đó được so ở cặp của nó. Giống cách lấy chữ phía Figma.
 const domKids = new Map();
 for (const n of dom.nodes) { if (!domKids.has(n.parent)) domKids.set(n.parent, []); domKids.get(n.parent).push(n); }
 const normText = t => String(t ?? '').replace(/\s+/g, '').trim();
-const deepWebText = n => normText(n.text) + (domKids.get(n.i) || []).map(deepWebText).join('');
-const webText = n => normText(n.text) || deepWebText(n);
+const pairedDom = new Set(pairs.filter(p => p.dom != null).map(p => p.dom));
+// ô nhập đang trống: chữ nhìn thấy là chữ gợi ý (placeholder)
+const webText = n => n.attrs?.empty && n.attrs.placeholder ? normText(n.attrs.placeholder)
+  : normText(n.text) + (domKids.get(n.i) || []).filter(c => !pairedDom.has(c.i)).map(webText).join('');
 
 // Các node Text trong cây con của node Figma `id` (không tính chính nó), tách thành:
 // `own` = chưa có cặp riêng (dùng được), `covered` = đã nằm trong một cặp ghép khác (được so ở cặp đó).
@@ -88,10 +92,11 @@ const { exFigma, exDom, excludes, errors: exErrors } = expandExcludes(excludeSpe
 if (exErrors.length) { console.error('compare: LỖI exclude, không ghi file:\n - ' + exErrors.join('\n - ')); process.exit(1); }
 
 const label = n => (n.text ? `"${n.text}"` : n.name || n.tag || '');
+const FIG_SHAPE = new Set(['vector', 'boolean_operation', 'star', 'polygon', 'ellipse', 'line', 'group']);
 const normRadius = (r, w, h) => (r >= Math.min(w, h) / 2 - 0.5 && r > 0 ? 'tròn' : r);
 
 const CHECKS = ['position', 'size', 'padding', 'radius', 'border', 'background', 'text_color', 'font_size', 'font_weight', 'opacity', 'text_content'];
-const CHECK_OF_PROP = { 'màu viền': 'border', 'độ dày viền': 'border', 'màu nền': 'background', 'màu chữ': 'text_color', 'cỡ chữ': 'font_size',
+const CHECK_OF_PROP = { 'màu chữ gợi ý': 'text_color', 'màu viền': 'border', 'độ dày viền': 'border', 'màu nền': 'background', 'màu chữ': 'text_color', 'cỡ chữ': 'font_size',
   'chiều cao dòng': 'font_size', font: 'font_size', 'độ đậm chữ': 'font_weight', 'độ mờ': 'opacity', 'bo góc': 'radius' };
 const checkOf = (group, prop) => group === 'size' ? 'size' : group === 'position' ? 'position' : group === 'text' ? 'text_content'
   : /^đệm /.test(prop) ? 'padding' : CHECK_OF_PROP[prop];
@@ -265,6 +270,8 @@ for (const p of pairs) {
       // nền
       if (isText) {}
       else if (!fetched) nc('background', NOFETCH);
+      else if (FIG_SHAPE.has(fn.type) && ['img', 'svg'].includes(dn.tag)) nc('background', 'hình vẽ của design so với ảnh/svg của web: màu so bằng ảnh');
+      else if (fs_.bgGradient || ds.bgGradient) nc('background', `${fs_.bgGradient ? 'design' : 'web'} dùng màu chuyển sắc, không so bằng số (xem ảnh)`);
       else { const fv = dflt('bg', 'transparent'); if (fv === undefined) nc('background', NOKEY); else colorCmp('background', 'màu nền', fv, ds.bg); }
       // viền
       if (isText) {}
@@ -273,8 +280,11 @@ for (const p of pairs) {
         const w = dflt('borderWidth', 0), c = fs_.borderColor;
         if (w === undefined && c === undefined) nc('border', NOKEY);
         else {
-          if (w !== undefined) numCmp('độ dày viền', w, ds.borderWidth, 0.5);   // có viền (1) hay không (0) là khác biệt thật
-          if (c !== undefined && (w ?? 1) > 0) colorCmp('border', 'màu viền', c, ds.borderColor);
+          // viền trong suốt trên web không nhìn thấy: tính là không có viền
+          const dw = (parseColor(ds.borderColor)?.[3] ?? 1) <= OTOL ? 0 : ds.borderWidth;
+          if (w !== undefined) numCmp('độ dày viền', w, dw, 0.5);   // có viền (1) hay không (0) là khác biệt thật
+          if (fs_.borderGradient) nc('border', 'viền design dùng màu chuyển sắc, chỉ so độ dày (xem ảnh)');
+          else if (c !== undefined && (w ?? 1) > 0) colorCmp('border', 'màu viền', c, ds.borderColor);
           else if (c === undefined && w > 0) nc('border', 'Figma có viền nhưng không ghi màu viền');
         }
       }
@@ -318,7 +328,10 @@ for (const p of pairs) {
         return true;
       };
       if (tgate('text_color')) {
-        if (tsStyle.color === undefined) nc('text_color', NOKEY); else colorCmp('text_color', 'màu chữ', tsStyle.color, ds.color);
+        const emptyInput = dn.attrs?.empty && dn.attrs.placeholderColor;
+        if (tsStyle.colorGradient) nc('text_color', 'chữ design dùng màu chuyển sắc, không so bằng số (xem ảnh)');
+        else if (tsStyle.color === undefined) nc('text_color', NOKEY);
+        else colorCmp('text_color', emptyInput ? 'màu chữ gợi ý' : 'màu chữ', tsStyle.color, emptyInput ? dn.attrs.placeholderColor : ds.color);
       }
       if (tgate('font_size')) {
         if (!hasAny('fontSize', 'lineHeight', 'fontFamily')) nc('font_size', NOKEY);
@@ -343,8 +356,8 @@ for (const p of pairs) {
         if (!wt) return nc('text_content', 'phần tử web không có chữ đo được (chữ có thể nằm trong ảnh)');
         const bad = normText(ft.text) !== wt;
         const note = ft.id !== fn.id ? `chữ lấy từ node Figma ${ft.id} (${label_})` : '';
-        if (bad) { add('text', 'chữ', ft.text, dn.text || wt, undefined, note); const last = ev[ev.length - 1]; if (last?.status === 'mismatch') last.source_text_node = ft.id; }
-        else ev.push({ check: 'text_content', status: 'passed', expected: ft.text, actual: dn.text || wt, source_text_node: ft.id });
+        if (bad) { add('text', 'chữ', ft.text, wt, undefined, note); const last = ev[ev.length - 1]; if (last?.status === 'mismatch') last.source_text_node = ft.id; }
+        else ev.push({ check: 'text_content', status: 'passed', expected: ft.text, actual: wt, source_text_node: ft.id });
       };
       if (fn.text !== undefined) {
         if (skipped('text', 'chữ')) skp('text_content', 'skip trong pairs: text');
@@ -439,7 +452,6 @@ for (const n of figma.nodes) {
   else if (textSources.has(n.id)) figStatus.text_via_parent++;
   else { figStatus.unmatched_figma++; unmatchedFigma.push({ id: n.id, name: n.name, type: n.type, parent: n.parent }); }
 }
-const pairedDom = new Set(pairs.filter(x => x.dom != null).map(x => x.dom));
 for (const x of pairs) if (x.dom != null && exDom.has(x.dom)) pairWarnings.push(`Phần tử web ${x.dom} vừa nằm trong exclude[${exDom.get(x.dom)}] vừa có cặp ghép`);
 const extraOnWeb = pairs.filter(x => !x.figma && x.dom != null).length;
 
